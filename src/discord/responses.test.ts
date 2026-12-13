@@ -1,0 +1,43 @@
+import { describe, expect, test } from 'bun:test';
+import { choices, deferred, issueModal, pong, reply } from './responses';
+
+describe('responses', () => {
+  test('pong answers a ping', () => {
+    expect(pong()).toEqual({ type: 1 });
+  });
+
+  test('reply is only visible to the user', () => {
+    expect(reply('hi')).toEqual({ type: 4, data: { content: 'hi', flags: 64 } });
+  });
+
+  test('deferred can be private or public', () => {
+    expect(deferred(true)).toEqual({ type: 5, data: { flags: 64 } });
+    expect(deferred(false)).toEqual({ type: 5, data: {} });
+  });
+
+  test('choices map names to values', () => {
+    expect(choices(['bug'])).toEqual({
+      type: 8,
+      data: { choices: [{ name: 'bug', value: 'bug' }] },
+    });
+  });
+
+  test('issueModal prefills and trims fields', () => {
+    const modal = issueModal({ customId: 'issue:bug', title: 't'.repeat(300), body: 'body' });
+    expect(modal).toMatchObject({
+      type: 9,
+      data: {
+        custom_id: 'issue:bug',
+        components: [
+          { type: 18, label: 'Title', component: { custom_id: 'title', value: 't'.repeat(256) } },
+          { type: 18, label: 'Description', component: { custom_id: 'body', value: 'body' } },
+        ],
+      },
+    });
+  });
+
+  test('issueModal leaves empty fields out', () => {
+    const modal = issueModal({ customId: 'issue:' });
+    expect(JSON.stringify(modal)).not.toContain('"value"');
+  });
+});
