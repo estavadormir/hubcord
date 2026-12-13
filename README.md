@@ -4,15 +4,15 @@ Use GitHub from Discord. Open issues and check milestones, releases and your pro
 
 ## Commands
 
-| Command | What it does |
-|---|---|
-| `/issue new` | Opens a form and creates an issue. Pick a label as the type, like `bug`. |
-| `/issue list` | Lists open, closed or all issues, optionally by label. |
-| `/issue view` | Shows one issue. |
-| `/milestones` | Shows milestones with progress and due dates. |
-| `/releases` | Shows the latest releases. |
-| `/roadmap` | Shows open items on your GitHub project, grouped by status. |
-| Right-click a message, Apps, Create issue | Turns a message into an issue. |
+| Command                                   | What it does                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `/issue new`                              | Opens a form and creates an issue. Pick a label as the type, like `bug`. |
+| `/issue list`                             | Lists open, closed or all issues, optionally by label.                   |
+| `/issue view`                             | Shows one issue.                                                         |
+| `/milestones`                             | Shows milestones with progress and due dates.                            |
+| `/releases`                               | Shows the latest releases.                                               |
+| `/roadmap`                                | Shows open items on your GitHub project, grouped by status.              |
+| Right-click a message, Apps, Create issue | Turns a message into an issue.                                           |
 
 Replies are only visible to the person who asked, unless you set `PUBLIC_REPLIES=true`.
 
@@ -28,21 +28,21 @@ Replies are only visible to the person who asked, unless you set `PUBLIC_REPLIES
 
 ## Variables
 
-| Name | Required | Example | What it does |
-|---|---|---|---|
-| `DISCORD_APPLICATION_ID` | yes | `123456789012345678` | Your Discord app. |
-| `DISCORD_PUBLIC_KEY` | yes | `a1b2...` | Checks that requests come from Discord. |
-| `DISCORD_GUILD_ID` | yes | `123456789012345678` | The only server hubcord answers. |
-| `DISCORD_BOT_TOKEN` | no | | Registers the slash commands on start. |
-| `DISCORD_WRITE_ROLE_IDS` | no | `111,222` | Roles allowed to open issues. Everyone in the server can if empty. |
-| `PUBLIC_REPLIES` | no | `true` | Show replies to the whole channel. |
-| `GITHUB_TOKEN` | yes | | Token for the GitHub API. |
-| `GITHUB_REPOSITORY` | yes | `octocat/hello-world` | The repository to work with. |
-| `GITHUB_ASSIGNEES` | no | `octocat` | Assign new issues to these people. |
-| `GITHUB_LABELS` | no | `from-discord` | Add these labels to new issues. |
-| `GITHUB_MILESTONE` | no | `current` or `4` | Milestone for new issues. `current` picks the open one due soonest. |
-| `GITHUB_PROJECT` | no | `octocat/6` | Project for `/roadmap` and new issues, as owner and number. |
-| `PORT` | no | `3000` | Port to listen on. |
+| Name                     | Required | Example               | What it does                                                        |
+| ------------------------ | -------- | --------------------- | ------------------------------------------------------------------- |
+| `DISCORD_APPLICATION_ID` | yes      | `123456789012345678`  | Your Discord app.                                                   |
+| `DISCORD_PUBLIC_KEY`     | yes      | `a1b2...`             | Checks that requests come from Discord.                             |
+| `DISCORD_GUILD_ID`       | yes      | `123456789012345678`  | The only server hubcord answers.                                    |
+| `DISCORD_BOT_TOKEN`      | no       |                       | Registers the slash commands on start.                              |
+| `DISCORD_WRITE_ROLE_IDS` | no       | `111,222`             | Roles allowed to open issues. Everyone in the server can if empty.  |
+| `PUBLIC_REPLIES`         | no       | `true`                | Show replies to the whole channel.                                  |
+| `GITHUB_TOKEN`           | yes      |                       | Token for the GitHub API.                                           |
+| `GITHUB_REPOSITORY`      | yes      | `octocat/hello-world` | The repository to work with.                                        |
+| `GITHUB_ASSIGNEES`       | no       | `octocat`             | Assign new issues to these people.                                  |
+| `GITHUB_LABELS`          | no       | `from-discord`        | Add these labels to new issues.                                     |
+| `GITHUB_MILESTONE`       | no       | `current` or `4`      | Milestone for new issues. `current` picks the open one due soonest. |
+| `GITHUB_PROJECT`         | no       | `octocat/6`           | Project for `/roadmap` and new issues, as owner and number.         |
+| `PORT`                   | no       | `3000`                | Port to listen on.                                                  |
 
 ## Development
 

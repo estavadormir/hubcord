@@ -22,7 +22,7 @@ updates:
       default-days: 3
     groups:
       actions:
-        patterns: ['*']
+        patterns: ["*"]
     commit-message:
       prefix: ci
 
