@@ -11,9 +11,9 @@ const stateTitles = { open: 'Open', closed: 'Closed', all: 'All' } as const;
 
 type StateName = keyof typeof stateTitles;
 
-const escapeBrackets = (text: string) => text.replace(/[[\]]/g, '\\$&');
+const escapeLinkText = (text: string) => text.replace(/[\\[\]]/g, '\\$&');
 
-const link = (text: string, url: string) => `[${escapeBrackets(text)}](${url})`;
+const link = (text: string, url: string) => `[${escapeLinkText(text)}](${url})`;
 
 const names = (items: string[]) => (items.length ? items.join(', ').slice(0, fieldLimit) : 'None');
 

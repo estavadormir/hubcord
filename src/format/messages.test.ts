@@ -65,6 +65,9 @@ describe('messages', () => {
     expect(milestoneLine(milestone(1, { title: 'v[1]' }))).toBe(
       '[v\\[1\\]](https://github.com/acme/widgets/milestone/1) · 75% done · 1 open'
     );
+    expect(milestoneLine(milestone(1, { title: 'end\\' }))).toStartWith(
+      '[end\\\\](https://github.com/acme/widgets/milestone/1)'
+    );
     expect(
       milestoneLine(
         milestone(2, { open_issues: 0, closed_issues: 0, due_on: '2027-01-01T00:00:00Z' })
