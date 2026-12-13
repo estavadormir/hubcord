@@ -12,7 +12,7 @@ import type { Env } from '../config';
 import type { Message } from '../discord';
 import { createGitHub, type IssuesEvent } from '../github';
 import type { Task } from '../interactions';
-import { handleGitHubEvent, issueChannels } from './handle';
+import { createDeliveryLog, handleGitHubEvent, issueChannels } from './handle';
 
 const channelsEnv: Env = {
   DISCORD_BOT_TOKEN: 'bot',
@@ -204,5 +204,28 @@ describe('handleGitHubEvent', () => {
       (await run('pull_request', { action: 'closed', pull_request: pullRequest(9), repository }))
         .result
     ).toBe('ignored');
+  });
+
+  test('skips issues from people outside the repository by default', async () => {
+    const outsider = {
+      ...issuesEvent('opened', ['bug']),
+      issue: issue(12, { author_association: 'NONE' }),
+    };
+    expect((await setup()('issues', outsider)).result).toBe('ignored');
+    const open = await setup({ ...channelsEnv, POST_ISSUES_FROM: 'anyone' })('issues', outsider);
+    expect(open.result).toBe('accepted');
+  });
+});
+
+describe('createDeliveryLog', () => {
+  test('spots repeated deliveries and forgets the oldest', () => {
+    const isRepeat = createDeliveryLog(2);
+    expect(isRepeat(undefined)).toBe(false);
+    expect(isRepeat('a')).toBe(false);
+    expect(isRepeat('a')).toBe(true);
+    expect(isRepeat('b')).toBe(false);
+    expect(isRepeat('c')).toBe(false);
+    expect(isRepeat('a')).toBe(false);
+    expect(isRepeat('c')).toBe(true);
   });
 });

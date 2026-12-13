@@ -22,6 +22,7 @@ export const issue = (number: number, overrides: Partial<Issue> = {}): Issue => 
   comments: 0,
   created_at: '2026-12-01T10:00:00Z',
   user: { login: 'octocat' },
+  author_association: 'OWNER',
   labels: [{ name: 'bug' }],
   assignees: [{ login: 'octocat' }],
   milestone: milestone(1, { title: 'v1' }),

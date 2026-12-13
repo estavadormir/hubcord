@@ -17,7 +17,7 @@ export const pong = (): APIInteractionResponse => ({ type: InteractionResponseTy
 
 export const reply = (content: string): APIInteractionResponse => ({
   type: InteractionResponseType.ChannelMessageWithSource,
-  data: { content, flags: MessageFlags.Ephemeral },
+  data: { content, flags: MessageFlags.Ephemeral, allowed_mentions: { parse: [] } },
 });
 
 export const deferred = (ephemeral: boolean): APIInteractionResponse => ({

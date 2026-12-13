@@ -7,7 +7,10 @@ describe('responses', () => {
   });
 
   test('reply is only visible to the user', () => {
-    expect(reply('hi')).toEqual({ type: 4, data: { content: 'hi', flags: 64 } });
+    expect(reply('hi')).toEqual({
+      type: 4,
+      data: { content: 'hi', flags: 64, allowed_mentions: { parse: [] } },
+    });
   });
 
   test('deferred can be private or public', () => {

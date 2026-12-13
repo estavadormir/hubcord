@@ -5,6 +5,8 @@ export type LabelChannel = {
   channelId: string;
 };
 
+export type IssueAuthors = 'collaborators' | 'anyone';
+
 export type DiscordConfig = {
   applicationId: string;
   publicKey: string;
@@ -16,6 +18,7 @@ export type DiscordConfig = {
   labelChannels: LabelChannel[];
   releaseChannelId?: string;
   mergeChannelId?: string;
+  postIssuesFrom: IssueAuthors;
 };
 
 export type ProjectConfig = {
@@ -95,6 +98,14 @@ const labelChannels = (env: Env): LabelChannel[] =>
     return { label: match[1].trim(), channelId: match[2] };
   });
 
+const issueAuthors = (env: Env): IssueAuthors => {
+  const value = read(env, 'POST_ISSUES_FROM') ?? 'collaborators';
+  if (value !== 'collaborators' && value !== 'anyone') {
+    throw new Error(`Invalid POST_ISSUES_FROM: ${value}`);
+  }
+  return value;
+};
+
 const postsToChannels = (config: Config) =>
   Boolean(
     config.discord.labelChannels.length ||
@@ -125,6 +136,7 @@ const buildConfig = (env: Env): Config => ({
     labelChannels: labelChannels(env),
     releaseChannelId: channelId(env, 'DISCORD_RELEASE_CHANNEL'),
     mergeChannelId: channelId(env, 'DISCORD_MERGE_CHANNEL'),
+    postIssuesFrom: issueAuthors(env),
   },
   github: {
     token: required(env, 'GITHUB_TOKEN'),

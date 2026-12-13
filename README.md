@@ -27,14 +27,14 @@ Issues opened from Discord end with a line saying who reported them.
 | A published release             | `DISCORD_RELEASE_CHANNEL`      | Name, tag, author and notes.                                      |
 | A pull request merged into main | `DISCORD_MERGE_CHANNEL`        | Description, who merged it, issues it closes, milestone progress. |
 
-Channel posts never ping anyone.
+Channel posts never ping anyone. Issues are posted only when they come from the repository's owner, members or collaborators, unless you set `POST_ISSUES_FROM=anyone`. On a public repository, anyone can open an issue, and issue forms can add labels for them.
 
 ## Setup
 
 1. Create an app in the [Discord Developer Portal](https://discord.com/developers/applications). Copy the application ID and public key, and reset the bot token to get one.
 2. Add the app to your server: `https://discord.com/oauth2/authorize?client_id=YOUR_APPLICATION_ID&scope=applications.commands`
 3. Create a GitHub token for your repository:
-   - A fine-grained token with Issues read and write, and Contents read.
+   - A fine-grained token for that repository only, with Issues read and write, Contents read and Pull requests read.
    - For `/roadmap` with a project on a personal account, use a classic token with the `repo` and `project` scopes. GitHub does not let fine-grained tokens read personal projects.
 4. Deploy hubcord with the variables below. It registers the slash commands when it starts.
 5. In the Discord Developer Portal, set the Interactions Endpoint URL to `https://your-domain/interactions`.
@@ -48,7 +48,7 @@ To post in channels as well:
    - Payload URL: `https://your-domain/github`
    - Content type: `application/json`
    - Secret: the secret from step 3
-   - Events: Issues, Pull requests and Releases
+   - Events: choose "Let me select individual events", then only Issues, Pull requests and Releases
 5. Set `GITHUB_WEBHOOK_SECRET` and the channel variables below, then redeploy.
 
 ## Variables
@@ -71,6 +71,7 @@ To post in channels as well:
 | `DISCORD_LABEL_CHANNELS`  | no       | `bug:111,enhancement:222` | Post new issues with these labels in these channels.                |
 | `DISCORD_RELEASE_CHANNEL` | no       | `333`                     | Post published releases here.                                       |
 | `DISCORD_MERGE_CHANNEL`   | no       | `333`                     | Post pull requests merged into the default branch here.             |
+| `POST_ISSUES_FROM`        | no       | `anyone`                  | Who can have their issues posted. `collaborators` by default.       |
 | `PORT`                    | no       | `3000`                    | Port to listen on.                                                  |
 
 Channel posts need `DISCORD_BOT_TOKEN` and `GITHUB_WEBHOOK_SECRET`.

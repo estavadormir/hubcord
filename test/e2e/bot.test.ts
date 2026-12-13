@@ -209,7 +209,18 @@ describe('hubcord end to end', () => {
     );
 
   test('rejects webhook deliveries signed with another secret', async () => {
-    expect((await deliver('ping', { zen: 'hi' }, 'wrong')).status).toBe(401);
+    const response = await deliver('ping', { zen: 'hi' }, 'wrong');
+    expect(response.status).toBe(401);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  test('refuses bodies over 2 MB before checking them', async () => {
+    const response = await fetch(`${base}/github`, {
+      method: 'POST',
+      body: 'x'.repeat(3 * 1024 * 1024),
+      headers: { 'x-github-event': 'issues', 'x-hub-signature-256': 'sha256=00' },
+    });
+    expect(response.status).toBe(413);
   });
 
   test('posts a new bug in the bug channel', async () => {

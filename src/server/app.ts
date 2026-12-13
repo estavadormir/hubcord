@@ -3,7 +3,7 @@ import type { APIInteraction } from 'discord-api-types/v10';
 import { Elysia, t } from 'elysia';
 import { version } from '../../package.json';
 import type { Verifier } from '../discord';
-import { handleGitHubEvent } from '../events';
+import { createDeliveryLog, handleGitHubEvent } from '../events';
 import type { WebhookVerifier } from '../github';
 import { type Deps, handleInteraction } from '../interactions';
 
@@ -12,13 +12,28 @@ export type Verifiers = {
   github?: WebhookVerifier;
 };
 
+const maxBodyBytes = 2 * 1024 * 1024;
+const scalarVersion = '1.88.0';
+
+const securityHeaders = {
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+};
+
 export const createApp = (deps: Deps, verifiers: Verifiers) => {
   const handle = handleInteraction(deps);
   const handleEvent = handleGitHubEvent(deps);
+  const isRepeat = createDeliveryLog();
 
-  return new Elysia()
+  return new Elysia({ serve: { maxRequestBodySize: maxBodyBytes } })
+    .onRequest(({ set }) => {
+      Object.assign(set.headers, securityHeaders);
+    })
     .use(
       openapi({
+        scalar: { version: scalarVersion },
         documentation: {
           info: {
             title: 'hubcord',
@@ -62,6 +77,7 @@ export const createApp = (deps: Deps, verifiers: Verifiers) => {
         if (!valid) return status(401, 'Invalid request signature');
         const event = headers['x-github-event'] ?? '';
         if (event === 'ping') return { status: 'pong' };
+        if (isRepeat(headers['x-github-delivery'])) return { status: 'duplicate' };
         return { status: handleEvent(event, JSON.parse(body)) };
       },
       {
