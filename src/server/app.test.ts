@@ -35,9 +35,18 @@ describe('createApp', () => {
   const post = async (body: string, headers: Record<string, string>) =>
     app.handle(new Request('http://localhost/interactions', { method: 'POST', body, headers }));
 
-  test('answers the health check', async () => {
+  test('answers the health check with security headers', async () => {
     const response = await app.handle(new Request('http://localhost/health'));
     expect(await response.json()).toEqual({ status: 'ok' });
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('strict-transport-security')).toContain('max-age=31536000');
+  });
+
+  test('pins the API docs script version', async () => {
+    const page = await (await app.handle(new Request('http://localhost/openapi'))).text();
+    expect(page).toContain('@scalar/api-reference@1.88.0');
+    expect(page).not.toContain('@latest');
   });
 
   test('answers a signed ping', async () => {
@@ -116,6 +125,24 @@ describe('GitHub webhooks', () => {
 
   test('answers the GitHub ping', async () => {
     expect(await (await send('ping', '{"zen":"hi"}')).json()).toEqual({ status: 'pong' });
+  });
+
+  test('skips a delivery it has already handled', async () => {
+    const body = JSON.stringify({ repository: { full_name: 'acme/widgets' } });
+    const deliver = async () =>
+      app.handle(
+        new Request('http://localhost/github', {
+          method: 'POST',
+          body,
+          headers: {
+            'x-github-event': 'push',
+            'x-github-delivery': 'delivery-1',
+            'x-hub-signature-256': await githubSignature('secret', body),
+          },
+        })
+      );
+    expect(await (await deliver()).json()).toEqual({ status: 'ignored' });
+    expect(await (await deliver()).json()).toEqual({ status: 'duplicate' });
   });
 
   test('reports ignored events', async () => {

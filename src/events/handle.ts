@@ -14,6 +14,20 @@ export type EventResult = 'accepted' | 'ignored';
 type Plan = () => Promise<Post[]>;
 
 const creationWindowMs = 10_000;
+const deliveryMemory = 1000;
+const collaborators = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+
+export const createDeliveryLog = (limit = deliveryMemory) => {
+  const seen = new Set<string>();
+  return (id: string | undefined) => {
+    if (!id) return false;
+    if (seen.has(id)) return true;
+    seen.add(id);
+    const oldest = seen.values().next().value;
+    if (seen.size > limit && oldest) seen.delete(oldest);
+    return false;
+  };
+};
 
 const channelFor = (config: Config, label: string) =>
   config.discord.labelChannels.find((entry) => entry.label.toLowerCase() === label.toLowerCase())
@@ -46,7 +60,12 @@ export const issueChannels = (config: Config, event: IssuesEvent, now: number): 
   return alreadyPosted ? [] : [channel];
 };
 
+const trustedAuthor = (config: Config, event: IssuesEvent) =>
+  config.discord.postIssuesFrom === 'anyone' ||
+  collaborators.includes(event.issue.author_association);
+
 const planIssue = (config: Config, event: IssuesEvent, now: number): Plan | undefined => {
+  if (!trustedAuthor(config, event)) return undefined;
   const channels = issueChannels(config, event, now);
   return channels.length
     ? async () => toPosts(channels, issueAnnouncement(event.issue))

@@ -17,6 +17,7 @@ describe('loadConfig', () => {
       labelChannels: [],
       releaseChannelId: undefined,
       mergeChannelId: undefined,
+      postIssuesFrom: 'collaborators',
     });
     expect(config.github).toEqual({
       token: 'test-token',
@@ -91,12 +92,16 @@ describe('loadConfig', () => {
     expect(config.discord.releaseChannelId).toBe('333');
     expect(config.discord.mergeChannelId).toBe('444');
     expect(config.github.webhookSecret).toBe('secret');
+    expect(loadConfig({ ...testEnv, POST_ISSUES_FROM: 'anyone' }).discord.postIssuesFrom).toBe(
+      'anyone'
+    );
   });
 
   test.each([
     ['DISCORD_LABEL_CHANNELS', 'bug', 'Invalid DISCORD_LABEL_CHANNELS entry: bug'],
     ['DISCORD_RELEASE_CHANNEL', 'releases', 'Invalid DISCORD_RELEASE_CHANNEL'],
     ['DISCORD_MERGE_CHANNEL', '#releases', 'Invalid DISCORD_MERGE_CHANNEL'],
+    ['POST_ISSUES_FROM', 'everyone', 'Invalid POST_ISSUES_FROM'],
   ])('rejects an invalid %s', (key, value, message) => {
     expect(() =>
       loadConfig({ ...testEnv, DISCORD_BOT_TOKEN: 'b', GITHUB_WEBHOOK_SECRET: 's', [key]: value })

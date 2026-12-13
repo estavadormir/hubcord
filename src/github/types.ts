@@ -28,6 +28,7 @@ export type Issue = {
   comments: number;
   created_at: string;
   user: User | null;
+  author_association: string;
   labels: Label[];
   assignees: User[];
   milestone: Milestone | null;
