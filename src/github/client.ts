@@ -1,6 +1,12 @@
 import type { GitHubConfig, ProjectConfig } from '../config';
 import { defaultFetch, type Fetch } from '../http';
-import { addToProjectMutation, projectIdQuery, projectQuery } from './queries';
+import { closingNumbers } from './closing';
+import {
+  addToProjectMutation,
+  projectIdQuery,
+  projectQuery,
+  pullRequestClosingQuery,
+} from './queries';
 import type {
   CreatedIssue,
   Issue,
@@ -9,6 +15,7 @@ import type {
   NewIssue,
   Project,
   ProjectItem,
+  PullRequest,
   Release,
   State,
 } from './types';
@@ -31,10 +38,20 @@ type RawProject = {
 
 type OwnerData<T> = { repositoryOwner: { projectV2: T | null } | null };
 
+type ClosingData = {
+  repository: {
+    pullRequest: {
+      closingIssuesReferences: { nodes: { number: number }[] };
+      commits: { nodes: { commit: { message: string } }[] };
+    } | null;
+  } | null;
+};
+
 type RequestOptions = { method?: string; body?: unknown };
 
 const labelsTtl = 60_000;
 const maxProjectPages = 10;
+const maxClosingIssues = 20;
 const noDueDate = Number.MAX_SAFE_INTEGER;
 
 const dueTime = (milestone: Milestone) =>
@@ -184,7 +201,32 @@ export const createGitHub = (
     };
   };
 
-  return { labels, issues, issue, milestones, releases, createIssue, project };
+  const closedBy = async (pullRequest: PullRequest) => {
+    const repository = `${config.owner}/${config.repo}`;
+    const data = await graphql<ClosingData>(pullRequestClosingQuery, {
+      owner: config.owner,
+      repo: config.repo,
+      number: pullRequest.number,
+    });
+    const found = data.repository?.pullRequest;
+    const numbers = [
+      ...new Set([
+        ...(found?.closingIssuesReferences.nodes.map((node) => node.number) ?? []),
+        ...closingNumbers(pullRequest.body ?? '', repository),
+        ...(found?.commits.nodes.flatMap((node) =>
+          closingNumbers(node.commit.message, repository)
+        ) ?? []),
+      ]),
+    ]
+      .sort((a, b) => a - b)
+      .slice(0, maxClosingIssues);
+    const results = await Promise.all(
+      numbers.map((number) => issue(number).catch(() => undefined))
+    );
+    return results.filter((item): item is Issue => Boolean(item && !item.pull_request));
+  };
+
+  return { labels, issues, issue, milestones, releases, createIssue, project, closedBy };
 };
 
 export type GitHub = ReturnType<typeof createGitHub>;

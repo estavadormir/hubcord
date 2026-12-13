@@ -1,5 +1,10 @@
 export type Env = Record<string, string | undefined>;
 
+export type LabelChannel = {
+  label: string;
+  channelId: string;
+};
+
 export type DiscordConfig = {
   applicationId: string;
   publicKey: string;
@@ -8,6 +13,9 @@ export type DiscordConfig = {
   writeRoleIds: string[];
   publicReplies: boolean;
   apiUrl: string;
+  labelChannels: LabelChannel[];
+  releaseChannelId?: string;
+  mergeChannelId?: string;
 };
 
 export type ProjectConfig = {
@@ -24,6 +32,7 @@ export type GitHubConfig = {
   labels: string[];
   milestone?: string;
   project?: ProjectConfig;
+  webhookSecret?: string;
 };
 
 export type Config = {
@@ -73,7 +82,37 @@ const milestone = (env: Env) => {
   return value;
 };
 
-export const loadConfig = (env: Env = process.env): Config => ({
+const channelId = (env: Env, key: string) => {
+  const value = read(env, key);
+  if (value && !/^\d+$/.test(value)) throw new Error(`Invalid ${key}: ${value}`);
+  return value;
+};
+
+const labelChannels = (env: Env): LabelChannel[] =>
+  list(read(env, 'DISCORD_LABEL_CHANNELS')).map((entry) => {
+    const match = entry.match(/^(.+):(\d+)$/);
+    if (!match?.[1] || !match[2]) throw new Error(`Invalid DISCORD_LABEL_CHANNELS entry: ${entry}`);
+    return { label: match[1].trim(), channelId: match[2] };
+  });
+
+const postsToChannels = (config: Config) =>
+  Boolean(
+    config.discord.labelChannels.length ||
+      config.discord.releaseChannelId ||
+      config.discord.mergeChannelId
+  );
+
+const checkChannels = (config: Config) => {
+  if (postsToChannels(config) && !config.discord.botToken) {
+    throw new Error('DISCORD_BOT_TOKEN is needed to post in channels');
+  }
+  if (postsToChannels(config) && !config.github.webhookSecret) {
+    throw new Error('GITHUB_WEBHOOK_SECRET is needed to post in channels');
+  }
+  return config;
+};
+
+const buildConfig = (env: Env): Config => ({
   port: Number(read(env, 'PORT') ?? 3000),
   discord: {
     applicationId: required(env, 'DISCORD_APPLICATION_ID'),
@@ -83,6 +122,9 @@ export const loadConfig = (env: Env = process.env): Config => ({
     writeRoleIds: list(read(env, 'DISCORD_WRITE_ROLE_IDS')),
     publicReplies: read(env, 'PUBLIC_REPLIES') === 'true',
     apiUrl: read(env, 'DISCORD_API_URL') ?? 'https://discord.com/api/v10',
+    labelChannels: labelChannels(env),
+    releaseChannelId: channelId(env, 'DISCORD_RELEASE_CHANNEL'),
+    mergeChannelId: channelId(env, 'DISCORD_MERGE_CHANNEL'),
   },
   github: {
     token: required(env, 'GITHUB_TOKEN'),
@@ -92,5 +134,8 @@ export const loadConfig = (env: Env = process.env): Config => ({
     labels: list(read(env, 'GITHUB_LABELS')),
     milestone: milestone(env),
     project: project(env),
+    webhookSecret: read(env, 'GITHUB_WEBHOOK_SECRET'),
   },
 });
+
+export const loadConfig = (env: Env = process.env): Config => checkChannels(buildConfig(env));

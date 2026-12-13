@@ -15,7 +15,7 @@ import {
   testConfig,
 } from '../../test/helpers';
 import type { Env } from '../config';
-import type { DiscordApi, ReplyMessage } from '../discord';
+import type { DiscordApi, Message } from '../discord';
 import { createGitHub } from '../github';
 import { handleInteraction } from './handle';
 import type { Task } from './types';
@@ -57,12 +57,13 @@ const github = fakeFetch((call) => {
 
 const setup = (env: Env = {}) => {
   const config = testConfig(env);
-  const edits: { token: string; message: ReplyMessage }[] = [];
+  const edits: { token: string; message: Message }[] = [];
   const tasks: Promise<void>[] = [];
   const discord: DiscordApi = {
     editReply: async (token, message) => {
       edits.push({ token, message });
     },
+    postMessage: async () => {},
     registerCommands: async () => {},
   };
   const handle = handleInteraction({
@@ -186,7 +187,7 @@ describe('handleInteraction', () => {
     expect(edit?.content).toBe('Opened [#42 Issue 42](https://github.com/acme/widgets/issues/42)');
     expect(github.calls.at(-1)?.body).toEqual({
       title: 'Crash',
-      body: 'Steps',
+      body: 'Steps\n\n---\nReported on Discord by tester',
       labels: ['bug'],
       assignees: [],
     });
@@ -264,7 +265,11 @@ describe('handleInteraction', () => {
     const config = testConfig();
     const handle = handleInteraction({
       config,
-      discord: { editReply: async () => {}, registerCommands: async () => {} },
+      discord: {
+        editReply: async () => {},
+        postMessage: async () => {},
+        registerCommands: async () => {},
+      },
       github: createGitHub(config.github, failing.fetcher),
       later: () => {},
     });

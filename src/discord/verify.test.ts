@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { createKeys, nowSeconds, type TestKeys } from '../../test/helpers';
-import { createVerifier, fromHex, type Verifier } from './verify';
+import { fromHex } from '../encoding';
+import { createVerifier, type Verifier } from './verify';
 
 describe('createVerifier', () => {
   let keys: TestKeys;

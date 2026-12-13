@@ -1,7 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { createKeys, signedHeaders, type TestKeys, testConfig } from '../../test/helpers';
+import {
+  createKeys,
+  githubSignature,
+  signedHeaders,
+  type TestKeys,
+  testConfig,
+} from '../../test/helpers';
 import { createVerifier } from '../discord';
-import { createGitHub } from '../github';
+import { createGitHub, createWebhookVerifier } from '../github';
 import { createApp } from './app';
 
 describe('createApp', () => {
@@ -15,10 +21,14 @@ describe('createApp', () => {
       {
         config,
         github: createGitHub(config.github),
-        discord: { editReply: async () => {}, registerCommands: async () => {} },
+        discord: {
+          editReply: async () => {},
+          postMessage: async () => {},
+          registerCommands: async () => {},
+        },
         later: () => {},
       },
-      await createVerifier(keys.publicKey)
+      { discord: await createVerifier(keys.publicKey) }
     );
   });
 
@@ -53,5 +63,66 @@ describe('createApp', () => {
     expect(Object.keys(document.paths)).toEqual(
       expect.arrayContaining(['/health', '/interactions'])
     );
+  });
+
+  test('answers 404 for GitHub webhooks when no secret is set', async () => {
+    const response = await app.handle(
+      new Request('http://localhost/github', { method: 'POST', body: '{}' })
+    );
+    expect(response.status).toBe(404);
+  });
+});
+
+describe('GitHub webhooks', () => {
+  let app: ReturnType<typeof createApp>;
+
+  beforeAll(async () => {
+    const keys = await createKeys();
+    const config = testConfig({ DISCORD_PUBLIC_KEY: keys.publicKey });
+    app = createApp(
+      {
+        config,
+        github: createGitHub(config.github),
+        discord: {
+          editReply: async () => {},
+          postMessage: async () => {},
+          registerCommands: async () => {},
+        },
+        later: () => {},
+      },
+      {
+        discord: await createVerifier(keys.publicKey),
+        github: await createWebhookVerifier('secret'),
+      }
+    );
+  });
+
+  const send = async (event: string, body: string, signature?: string) =>
+    app.handle(
+      new Request('http://localhost/github', {
+        method: 'POST',
+        body,
+        headers: {
+          'content-type': 'application/json',
+          'x-github-event': event,
+          'x-hub-signature-256': signature ?? (await githubSignature('secret', body)),
+        },
+      })
+    );
+
+  test('refuses an unsigned delivery', async () => {
+    expect((await send('ping', '{}', 'sha256=00')).status).toBe(401);
+  });
+
+  test('answers the GitHub ping', async () => {
+    expect(await (await send('ping', '{"zen":"hi"}')).json()).toEqual({ status: 'pong' });
+  });
+
+  test('reports ignored events', async () => {
+    const response = await send(
+      'push',
+      JSON.stringify({ repository: { full_name: 'acme/widgets' } })
+    );
+    expect(await response.json()).toEqual({ status: 'ignored' });
   });
 });

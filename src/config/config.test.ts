@@ -14,6 +14,9 @@ describe('loadConfig', () => {
       writeRoleIds: [],
       publicReplies: false,
       apiUrl: 'https://discord.com/api/v10',
+      labelChannels: [],
+      releaseChannelId: undefined,
+      mergeChannelId: undefined,
     });
     expect(config.github).toEqual({
       token: 'test-token',
@@ -24,6 +27,7 @@ describe('loadConfig', () => {
       labels: [],
       milestone: undefined,
       project: undefined,
+      webhookSecret: undefined,
     });
   });
 
@@ -69,5 +73,42 @@ describe('loadConfig', () => {
     ['GITHUB_MILESTONE', 'next'],
   ])('rejects an invalid %s', (key, value) => {
     expect(() => loadConfig({ ...testEnv, [key]: value })).toThrow(`Invalid ${key}`);
+  });
+
+  test('reads the channel posts settings', () => {
+    const config = loadConfig({
+      ...testEnv,
+      DISCORD_BOT_TOKEN: 'bot',
+      GITHUB_WEBHOOK_SECRET: 'secret',
+      DISCORD_LABEL_CHANNELS: 'bug:111, type: crash:222',
+      DISCORD_RELEASE_CHANNEL: '333',
+      DISCORD_MERGE_CHANNEL: '444',
+    });
+    expect(config.discord.labelChannels).toEqual([
+      { label: 'bug', channelId: '111' },
+      { label: 'type: crash', channelId: '222' },
+    ]);
+    expect(config.discord.releaseChannelId).toBe('333');
+    expect(config.discord.mergeChannelId).toBe('444');
+    expect(config.github.webhookSecret).toBe('secret');
+  });
+
+  test.each([
+    ['DISCORD_LABEL_CHANNELS', 'bug', 'Invalid DISCORD_LABEL_CHANNELS entry: bug'],
+    ['DISCORD_RELEASE_CHANNEL', 'releases', 'Invalid DISCORD_RELEASE_CHANNEL'],
+    ['DISCORD_MERGE_CHANNEL', '#releases', 'Invalid DISCORD_MERGE_CHANNEL'],
+  ])('rejects an invalid %s', (key, value, message) => {
+    expect(() =>
+      loadConfig({ ...testEnv, DISCORD_BOT_TOKEN: 'b', GITHUB_WEBHOOK_SECRET: 's', [key]: value })
+    ).toThrow(message);
+  });
+
+  test('channel posts need the bot token and the webhook secret', () => {
+    expect(() => loadConfig({ ...testEnv, DISCORD_RELEASE_CHANNEL: '1' })).toThrow(
+      'DISCORD_BOT_TOKEN is needed to post in channels'
+    );
+    expect(() =>
+      loadConfig({ ...testEnv, DISCORD_RELEASE_CHANNEL: '1', DISCORD_BOT_TOKEN: 'b' })
+    ).toThrow('GITHUB_WEBHOOK_SECRET is needed to post in channels');
   });
 });
