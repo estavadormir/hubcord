@@ -1,0 +1,9 @@
+node_modules
+coverage
+test
+.git
+.github
+.husky
+.env
+.env.*
+*.md
