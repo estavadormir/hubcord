@@ -1,0 +1,33 @@
+{
+  "name": "hubcord",
+  "version": "0.1.0",
+  "description": "Use GitHub from Discord: open issues, check milestones, releases and your project board with slash commands.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.2",
+  "scripts": {
+    "start": "bun src/main.ts",
+    "dev": "bun --watch src/main.ts",
+    "check": "biome ci .",
+    "format": "biome check --write .",
+    "typecheck": "tsc",
+    "test": "bun test src",
+    "test:coverage": "bun test src --coverage",
+    "test:e2e": "bun test test/e2e",
+    "prepare": "husky"
+  },
+  "dependencies": {
+    "@elysiajs/openapi": "1.4.17",
+    "discord-api-types": "0.38.63",
+    "elysia": "1.4.32"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@types/bun": "1.4.5",
+    "husky": "9.1.7",
+    "typescript": "7.0.2"
+  }
+}
