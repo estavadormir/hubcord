@@ -4,18 +4,8 @@ export type Label = {
   name: string;
 };
 
-export type Issue = {
-  number: number;
-  title: string;
-  html_url: string;
-  state: 'open' | 'closed';
-  body: string | null;
-  node_id: string;
-  comments: number;
-  labels: Label[];
-  assignees: { login: string }[];
-  milestone: { title: string } | null;
-  pull_request?: unknown;
+export type User = {
+  login: string;
 };
 
 export type Milestone = {
@@ -28,13 +18,67 @@ export type Milestone = {
   due_on: string | null;
 };
 
+export type Issue = {
+  number: number;
+  title: string;
+  html_url: string;
+  state: 'open' | 'closed';
+  body: string | null;
+  node_id: string;
+  comments: number;
+  created_at: string;
+  user: User | null;
+  labels: Label[];
+  assignees: User[];
+  milestone: Milestone | null;
+  pull_request?: unknown;
+};
+
 export type Release = {
   name: string | null;
   tag_name: string;
   html_url: string;
+  body: string | null;
+  author: User | null;
   published_at: string | null;
   prerelease: boolean;
   draft: boolean;
+};
+
+export type PullRequest = {
+  number: number;
+  title: string;
+  html_url: string;
+  body: string | null;
+  merged: boolean;
+  merged_by: User | null;
+  user: User | null;
+  base: { ref: string };
+  milestone: Milestone | null;
+};
+
+export type Repository = {
+  full_name: string;
+  default_branch: string;
+};
+
+export type IssuesEvent = {
+  action: string;
+  issue: Issue;
+  label?: Label;
+  repository: Repository;
+};
+
+export type ReleaseEvent = {
+  action: string;
+  release: Release;
+  repository: Repository;
+};
+
+export type PullRequestEvent = {
+  action: string;
+  pull_request: PullRequest;
+  repository: Repository;
 };
 
 export type ProjectItem = {

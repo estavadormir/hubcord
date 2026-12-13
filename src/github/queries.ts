@@ -70,3 +70,24 @@ mutation ($project: ID!, $content: ID!) {
   }
 }
 `;
+
+export const pullRequestClosingQuery = `
+query ($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 50) {
+        nodes {
+          number
+        }
+      }
+      commits(first: 250) {
+        nodes {
+          commit {
+            message
+          }
+        }
+      }
+    }
+  }
+}
+`;

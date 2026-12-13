@@ -2,15 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { issue, milestone, release } from '../../test/helpers';
 import {
   createdIssue,
-  fitLines,
   issueCard,
   issueList,
   milestoneLine,
   milestoneList,
   releaseList,
   roadmap,
-  text,
 } from './messages';
+import { fitLines, text } from './shared';
 
 const description = (message: ReturnType<typeof text>) => message.embeds?.[0]?.description;
 

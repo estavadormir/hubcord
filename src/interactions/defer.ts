@@ -1,4 +1,4 @@
-import { deferred, type ReplyMessage } from '../discord';
+import { deferred, type Message } from '../discord';
 import { text } from '../format';
 import { isNotFound } from '../github';
 import type { Deps } from './types';
@@ -10,7 +10,7 @@ const failure = (error: unknown) => {
   );
 };
 
-export const defer = (deps: Deps, token: string, work: () => Promise<ReplyMessage>) => {
+export const defer = (deps: Deps, token: string, work: () => Promise<Message>) => {
   deps.later(async () => {
     const message = await work().catch(failure);
     await deps.discord.editReply(token, message);

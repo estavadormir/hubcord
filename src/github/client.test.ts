@@ -1,5 +1,13 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { type Call, fakeFetch, issue, json, milestone, testConfig } from '../../test/helpers';
+import {
+  type Call,
+  fakeFetch,
+  issue,
+  json,
+  milestone,
+  pullRequest,
+  testConfig,
+} from '../../test/helpers';
 import { createGitHub, isNotFound } from './client';
 
 const projectPage = (items: unknown[], hasNextPage = false, endCursor: string | null = null) => ({
@@ -226,5 +234,52 @@ describe('createGitHub', () => {
       .catch((caught: unknown) => caught);
     expect(isNotFound(error)).toBe(true);
     expect(isNotFound(new Error('other'))).toBe(false);
+  });
+
+  test('finds the issues a merged pull request closes', async () => {
+    const { fetcher, calls } = fakeFetch((call) => {
+      if (call.url.endsWith('/graphql')) {
+        return json({
+          data: {
+            repository: {
+              pullRequest: {
+                closingIssuesReferences: { nodes: [{ number: 3 }] },
+                commits: {
+                  nodes: [
+                    { commit: { message: 'fix: crash\n\nFixes #5' } },
+                    { commit: { message: 'chore: tidy, closes other/repo#9' } },
+                    { commit: { message: 'feat: link #6 and resolves #8' } },
+                  ],
+                },
+              },
+            },
+          },
+        });
+      }
+      if (call.url.endsWith('/issues/6')) return json(issue(6, { pull_request: {} }));
+      if (call.url.endsWith('/issues/8')) return undefined;
+      return json(issue(Number(call.url.split('/').pop())));
+    });
+    const closed = await createGitHub(testConfig().github, fetcher).closedBy(
+      pullRequest(10, { body: 'Closes #4 and fixes #3' })
+    );
+    expect(closed.map((item) => item.number)).toEqual([3, 4, 5]);
+    expect(calls[0]?.body).toMatchObject({
+      variables: { owner: 'acme', repo: 'widgets', number: 10 },
+    });
+  });
+
+  test('reads closing keywords from the body when GitHub has no pull request data', async () => {
+    const { fetcher } = fakeFetch((call) =>
+      call.url.endsWith('/graphql')
+        ? json({ data: { repository: null } })
+        : json(issue(Number(call.url.split('/').pop())))
+    );
+    const closed = await createGitHub(testConfig().github, fetcher).closedBy(
+      pullRequest(10, { body: null })
+    );
+    expect(closed).toEqual([]);
+    const fromBody = await createGitHub(testConfig().github, fetcher).closedBy(pullRequest(11));
+    expect(fromBody.map((item) => item.number)).toEqual([3]);
   });
 });

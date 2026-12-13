@@ -1,43 +1,22 @@
-import type { APIEmbed } from 'discord-api-types/v10';
-import type { ReplyMessage } from '../discord';
 import type { CreatedIssue, Issue, Milestone, Project, ProjectItem, Release } from '../github';
+import {
+  date,
+  descriptionLimit,
+  embed,
+  fieldLimit,
+  fitLines,
+  link,
+  names,
+  preview,
+  text,
+} from './shared';
 
-const descriptionLimit = 4000;
-const fieldLimit = 1000;
 const itemsPerStatus = 10;
 const bodyPreview = 1500;
 
 const stateTitles = { open: 'Open', closed: 'Closed', all: 'All' } as const;
 
 type StateName = keyof typeof stateTitles;
-
-const escapeLinkText = (text: string) => text.replace(/[\\[\]]/g, '\\$&');
-
-const link = (text: string, url: string) => `[${escapeLinkText(text)}](${url})`;
-
-const names = (items: string[]) => (items.length ? items.join(', ').slice(0, fieldLimit) : 'None');
-
-const date = (iso: string | null) =>
-  iso ? `<t:${Math.floor(Date.parse(iso) / 1000)}:D>` : undefined;
-
-const quiet = (message: ReplyMessage): ReplyMessage => ({
-  ...message,
-  allowed_mentions: { parse: [] },
-});
-
-const embed = (value: APIEmbed) => quiet({ content: '', embeds: [value] });
-
-export const text = (content: string) => quiet({ content, embeds: [] });
-
-export const fitLines = (lines: string[], limit: number, maxLines = lines.length) => {
-  const kept: string[] = [];
-  for (const line of lines.slice(0, maxLines)) {
-    if ([...kept, line].join('\n').length > limit - 20) break;
-    kept.push(line);
-  }
-  const hidden = lines.length - kept.length;
-  return [...kept, ...(hidden ? [`and ${hidden} more`] : [])].join('\n');
-};
 
 export const issueLine = (issue: Issue) => `[#${issue.number}](${issue.html_url}) ${issue.title}`;
 
@@ -53,9 +32,7 @@ export const issueCard = (issue: Issue) =>
   embed({
     title: `#${issue.number} ${issue.title}`.slice(0, 256),
     url: issue.html_url,
-    description: issue.body
-      ? `${issue.body.slice(0, bodyPreview)}${issue.body.length > bodyPreview ? '…' : ''}`
-      : undefined,
+    description: issue.body ? preview(issue.body, bodyPreview) : undefined,
     fields: [
       { name: 'State', value: issue.state, inline: true },
       { name: 'Labels', value: names(issue.labels.map((label) => label.name)), inline: true },

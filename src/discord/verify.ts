@@ -1,3 +1,5 @@
+import { fromHex } from '../encoding';
+
 export type Verifier = (
   signature: string | undefined,
   timestamp: string | undefined,
@@ -5,9 +7,6 @@ export type Verifier = (
 ) => Promise<boolean>;
 
 const maxAgeSeconds = 300;
-
-export const fromHex = (hex: string) =>
-  Uint8Array.from(hex.match(/.{1,2}/g) ?? [], (byte) => Number.parseInt(byte, 16));
 
 export const createVerifier = async (
   publicKey: string,

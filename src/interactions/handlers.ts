@@ -1,6 +1,7 @@
 import type {
   APIApplicationCommandAutocompleteInteraction,
   APIChatInputApplicationCommandInteraction,
+  APIInteractionGuildMember,
   APIInteractionResponse,
   APIMessageApplicationCommandInteraction,
   APIModalSubmitInteraction,
@@ -14,6 +15,7 @@ import {
   releaseList,
   roadmap,
   text,
+  withReporter,
 } from '../format';
 import { defer } from './defer';
 import { modalValues, parseOptions, stateValue, stringValue } from './options';
@@ -22,6 +24,9 @@ import type { Deps } from './types';
 export const issueFormPrefix = 'issue:';
 
 const noAccess = 'You do not have a role that can open issues.';
+
+const displayName = (member?: APIInteractionGuildMember) =>
+  member?.nick ?? member?.user.global_name ?? member?.user.username;
 
 const canWrite = (deps: Deps, roles: readonly string[] = []) => {
   const allowed = deps.config.discord.writeRoleIds;
@@ -106,7 +111,7 @@ export const handleModalSubmit = (
     createdIssue(
       await deps.github.createIssue({
         title,
-        body: values.body?.trim() ?? '',
+        body: withReporter(values.body?.trim() ?? '', displayName(interaction.member)),
         labels: label ? [label] : [],
       }),
       Boolean(deps.config.github.project)

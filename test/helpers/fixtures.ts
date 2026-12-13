@@ -1,6 +1,6 @@
 import type { APIInteraction } from 'discord-api-types/v10';
 import { type Env, loadConfig } from '../../src/config';
-import type { Issue, Milestone, Release } from '../../src/github';
+import type { Issue, Milestone, PullRequest, Release } from '../../src/github';
 
 export const testEnv: Env = {
   DISCORD_APPLICATION_ID: 'app-1',
@@ -20,9 +20,11 @@ export const issue = (number: number, overrides: Partial<Issue> = {}): Issue => 
   body: `Body of issue ${number}`,
   node_id: `I_${number}`,
   comments: 0,
+  created_at: '2026-12-01T10:00:00Z',
+  user: { login: 'octocat' },
   labels: [{ name: 'bug' }],
   assignees: [{ login: 'octocat' }],
-  milestone: { title: 'v1' },
+  milestone: milestone(1, { title: 'v1' }),
   ...overrides,
 });
 
@@ -41,11 +43,28 @@ export const release = (tag: string, overrides: Partial<Release> = {}): Release 
   name: tag,
   tag_name: tag,
   html_url: `https://github.com/acme/widgets/releases/tag/${tag}`,
+  body: `Notes for ${tag}`,
+  author: { login: 'octocat' },
   published_at: '2026-12-01T10:00:00Z',
   prerelease: false,
   draft: false,
   ...overrides,
 });
+
+export const pullRequest = (number: number, overrides: Partial<PullRequest> = {}): PullRequest => ({
+  number,
+  title: `Pull request ${number}`,
+  html_url: `https://github.com/acme/widgets/pull/${number}`,
+  body: 'Fixes #3',
+  merged: true,
+  merged_by: { login: 'octocat' },
+  user: { login: 'hubot' },
+  base: { ref: 'main' },
+  milestone: null,
+  ...overrides,
+});
+
+export const repository = { full_name: 'acme/widgets', default_branch: 'main' };
 
 type Option = {
   name: string;
