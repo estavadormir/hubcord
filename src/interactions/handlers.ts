@@ -18,16 +18,17 @@ import {
   roadmap,
   text,
 } from '../format';
-import { pickMilestone } from '../github';
 import { defer } from './defer';
 import { copyFiles, saveFiles } from './files';
 import {
-  chosenMilestone,
+  findMilestone,
   formId,
   issueFormPrefix,
-  milestoneChoices,
+  milestoneSuggestions,
   parseDeadline,
   readFormId,
+  typeChoices,
+  typeLabel,
   urgencyChoices,
   urgencyLabel,
 } from './form';
@@ -46,35 +47,38 @@ const canWrite = (deps: Deps, roles: readonly string[] = []) => {
 
 const badDeadline = 'Write the deadline as YYYY-MM-DD, like 2027-01-15.';
 
-const formChoices = async (deps: Deps) => {
+const formChoices = (deps: Deps) => ({
+  types: typeChoices,
+  urgencies: urgencyChoices,
+  files: deps.images.enabled,
+});
+
+type ChosenMilestone = { milestone?: number | null; problem?: string };
+
+const chosenMilestone = async (deps: Deps, value?: string): Promise<ChosenMilestone> => {
+  if (!value) return { milestone: undefined };
   const open = await deps.github.openMilestones().catch(() => []);
-  return {
-    milestones: open.length
-      ? milestoneChoices(open, pickMilestone(deps.config.github.milestone, open))
-      : [],
-    urgencies: urgencyChoices,
-    files: deps.images.enabled,
-  };
+  const milestone = findMilestone(open, value);
+  return milestone === undefined
+    ? { problem: `There is no open milestone called ${value}.` }
+    : { milestone };
 };
 
 const newIssue = async (
   deps: Deps,
   roles: readonly string[] | undefined,
-  label?: string,
+  milestoneName?: string,
   due?: string
 ): Promise<APIInteractionResponse> => {
   if (!canWrite(deps, roles)) return reply(noAccess);
   const deadline = due && parseDeadline(due);
   if (due && !deadline) return reply(badDeadline);
-  const noLabels: string[] = [];
-  const [labels, form] = await Promise.all([
-    label ? deps.github.labels() : noLabels,
-    formChoices(deps),
-  ]);
-  if (label && !labels.includes(label)) {
-    return reply(`There is no label called ${label} in this repository.`);
-  }
-  return issueModal({ customId: formId({ due: deadline, label }), ...form });
+  const chosen = await chosenMilestone(deps, milestoneName);
+  if (chosen.problem) return reply(chosen.problem);
+  return issueModal({
+    customId: formId({ due: deadline, milestone: chosen.milestone }),
+    ...formChoices(deps),
+  });
 };
 
 export const handleChatInput = (
@@ -92,7 +96,7 @@ export const handleChatInput = (
       return newIssue(
         deps,
         interaction.member?.roles,
-        stringValue(values, 'type'),
+        stringValue(values, 'milestone'),
         stringValue(values, 'due')
       );
     case 'issue list':
@@ -127,7 +131,7 @@ export const handleMessageCommand = async (
     customId: formId({ messageId: copy }),
     title,
     body: content,
-    ...(await formChoices(deps)),
+    ...formChoices(deps),
   });
 };
 
@@ -135,9 +139,19 @@ export const handleAutocomplete = async (
   deps: Deps,
   interaction: APIApplicationCommandAutocompleteInteraction
 ): Promise<APIInteractionResponse> => {
-  const search = parseOptions(interaction.data.options).focused?.toLowerCase() ?? '';
+  const { focused } = parseOptions(interaction.data.options);
+  const search = focused?.value.toLowerCase() ?? '';
+  if (focused?.name === 'milestone') {
+    const open = await deps.github.openMilestones().catch(() => []);
+    return choices(milestoneSuggestions(open, search, Boolean(deps.config.github.milestone)));
+  }
   const labels = await deps.github.labels().catch(() => []);
-  return choices(labels.filter((label) => label.toLowerCase().includes(search)).slice(0, 25));
+  return choices(
+    labels
+      .filter((label) => label.toLowerCase().includes(search))
+      .slice(0, 25)
+      .map((label) => ({ name: label, value: label }))
+  );
 };
 
 export const handleModalSubmit = (
@@ -166,10 +180,10 @@ export const handleModalSubmit = (
         files: saved.files,
         reporter: displayName(interaction.member),
       }),
-      labels: [form.label, urgencyLabel(values.urgency?.[0])].filter((label): label is string =>
-        Boolean(label)
+      labels: [typeLabel(values.type?.[0]), urgencyLabel(values.urgency?.[0])].filter(
+        (label): label is string => Boolean(label)
       ),
-      milestone: chosenMilestone(values.milestone?.[0]),
+      milestone: form.milestone,
     });
     if (saved.messageId) {
       await deps.images

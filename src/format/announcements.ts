@@ -1,10 +1,11 @@
 import { type APIEmbed, MessageFlags } from 'discord-api-types/v10';
-import type { Issue, IssueUpdate, Milestone, PullRequest, Release, User } from '../github';
+import type { Comment, Issue, IssueUpdate, Milestone, PullRequest, Release, User } from '../github';
 import { issueLine, milestoneLine } from './messages';
 import { reporterOf, withoutReporter } from './reporter';
 import { embed, escapeMarkdown, fieldLimit, fitLines, link, names, preview, text } from './shared';
 
 const issuePreview = 600;
+const commentPreview = 500;
 const releasePreview = 1500;
 const mergePreview = 1000;
 
@@ -68,6 +69,14 @@ export const issueUpdate = (action: IssueUpdate, issue: Issue, by?: User) => {
     flags: MessageFlags.SuppressEmbeds,
   };
 };
+
+export const commentReply = (issue: Issue, comment: Comment) =>
+  embed({
+    author: { name: `${comment.user?.login ?? 'Someone'} commented` },
+    title: `#${issue.number} ${issue.title}`.slice(0, 256),
+    url: comment.html_url,
+    description: optional(preview(comment.body ?? '', commentPreview)),
+  });
 
 export const releaseAnnouncement = (release: Release) =>
   embed({

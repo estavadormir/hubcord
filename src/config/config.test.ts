@@ -15,7 +15,7 @@ describe('loadConfig', () => {
       writeRoleIds: [],
       publicReplies: false,
       apiUrl: 'https://discord.com/api/v10',
-      labelChannels: [],
+      issueChannelId: undefined,
       releaseChannelId: undefined,
       mergeChannelId: undefined,
       imageChannelId: undefined,
@@ -83,14 +83,13 @@ describe('loadConfig', () => {
       ...testEnv,
       DISCORD_BOT_TOKEN: 'bot',
       GITHUB_WEBHOOK_SECRET: 'secret',
-      DISCORD_LABEL_CHANNELS: 'bug:111, type: crash:222',
+      DISCORD_ISSUE_CHANNEL: '111',
+      DISCORD_LABEL_CHANNELS: 'bug:999',
       DISCORD_RELEASE_CHANNEL: '333',
       DISCORD_MERGE_CHANNEL: '444',
     });
-    expect(config.discord.labelChannels).toEqual([
-      { label: 'bug', channelId: '111' },
-      { label: 'type: crash', channelId: '222' },
-    ]);
+    expect(config.discord.issueChannelId).toBe('111');
+    expect(JSON.stringify(config)).not.toContain('999');
     expect(config.discord.releaseChannelId).toBe('333');
     expect(config.discord.mergeChannelId).toBe('444');
     expect(config.github.webhookSecret).toBe('secret');
@@ -100,7 +99,7 @@ describe('loadConfig', () => {
   });
 
   test.each([
-    ['DISCORD_LABEL_CHANNELS', 'bug', 'Invalid DISCORD_LABEL_CHANNELS entry: bug'],
+    ['DISCORD_ISSUE_CHANNEL', '#issues', 'Invalid DISCORD_ISSUE_CHANNEL'],
     ['DISCORD_RELEASE_CHANNEL', 'releases', 'Invalid DISCORD_RELEASE_CHANNEL'],
     ['DISCORD_MERGE_CHANNEL', '#releases', 'Invalid DISCORD_MERGE_CHANNEL'],
     ['POST_ISSUES_FROM', 'everyone', 'Invalid POST_ISSUES_FROM'],

@@ -141,7 +141,7 @@ describe('hubcord end to end', () => {
       GITHUB_LABELS: 'from-discord',
       GITHUB_MILESTONE: 'current',
       GITHUB_WEBHOOK_SECRET: 'webhook-secret',
-      DISCORD_LABEL_CHANNELS: 'bug:100',
+      DISCORD_ISSUE_CHANNEL: '100',
       DISCORD_RELEASE_CHANNEL: '300',
       DISCORD_MERGE_CHANNEL: '300',
       DISCORD_IMAGE_CHANNEL: '900',
@@ -205,7 +205,9 @@ describe('hubcord end to end', () => {
   test('opens a GitHub issue from the form', async () => {
     const before = discord.requests.length;
     const response = await send(
-      modalSubmit('issue:::bug', 'Crash on launch', 'Steps to reproduce')
+      modalSubmit('issue:::', 'Crash on launch', 'Steps to reproduce', {}, [
+        picked('type', ['bug']),
+      ])
     );
     expect(await response.json()).toEqual({ type: 5, data: { flags: 64 } });
 
@@ -224,18 +226,23 @@ describe('hubcord end to end', () => {
     });
   });
 
-  test('opens the form with milestones, urgency and files', async () => {
+  test('opens the form with type, urgency and files', async () => {
     const response = await send(
-      chatInput('issue', [subcommand('new', [{ name: 'due', type: 3, value: '2027-01-15' }])])
+      chatInput('issue', [
+        subcommand('new', [
+          { name: 'milestone', type: 3, value: '1' },
+          { name: 'due', type: 3, value: '2027-01-15' },
+        ]),
+      ])
     );
     const modal = (await response.json()) as {
       data: { custom_id: string; components: { label: string }[] };
     };
-    expect(modal.data.custom_id).toBe('issue:2027-01-15::');
+    expect(modal.data.custom_id).toBe('issue:2027-01-15::1');
     expect(modal.data.components.map((component) => component.label)).toEqual([
       'Title',
       'Description',
-      'Milestone',
+      'Type',
       'Urgency',
       'Files',
     ]);
@@ -250,7 +257,11 @@ describe('hubcord end to end', () => {
         'Broken button',
         'Tap it',
         {},
-        [picked('milestone', ['1']), picked('urgency', ['urgent']), picked('files', ['u-1'], 19)],
+        [
+          picked('type', ['enhancement']),
+          picked('urgency', ['urgent']),
+          picked('files', ['u-1'], 19),
+        ],
         {
           attachments: {
             'u-1': attachment('u-1', {
@@ -279,7 +290,7 @@ describe('hubcord end to end', () => {
       .find((request) => request.method === 'POST' && request.path.endsWith('/issues'));
     expect(created?.body).toMatchObject({
       title: 'Broken button',
-      labels: ['from-discord', 'priority: urgent'],
+      labels: ['from-discord', 'enhancement', 'priority: urgent'],
       milestone: 1,
     });
     expect((created?.body as { body: string } | undefined)?.body).toContain(
@@ -355,7 +366,7 @@ describe('hubcord end to end', () => {
     expect(response.status).toBe(413);
   });
 
-  test('posts a new bug in the bug channel', async () => {
+  test('posts a new issue in the issues channel', async () => {
     const before = discord.requests.length;
     const response = await deliver('issues', {
       action: 'opened',
@@ -438,6 +449,35 @@ describe('hubcord end to end', () => {
     expect(post.body).toMatchObject({
       content: '**Deleted** by ana: #12 Issue 12',
       message_reference: { message_id: announcedId },
+    });
+  });
+
+  test('replies under the announcement when someone comments on GitHub', async () => {
+    const before = discord.requests.length;
+    const response = await deliver('issue_comment', {
+      action: 'created',
+      issue: issue(12),
+      comment: {
+        html_url: 'https://github.com/acme/widgets/issues/12#issuecomment-7',
+        body: 'Fixed on main, please retest',
+        user: { login: 'ana', type: 'User' },
+        author_association: 'OWNER',
+      },
+      repository,
+    });
+    expect(await response.json()).toEqual({ status: 'accepted' });
+    const post = await nextPost(before);
+    expect(post.path).toBe('/channels/100/messages');
+    expect(post.body).toMatchObject({
+      allowed_mentions: { parse: [] },
+      message_reference: { message_id: announcedId, fail_if_not_exists: false },
+      embeds: [
+        {
+          author: { name: 'ana commented' },
+          url: 'https://github.com/acme/widgets/issues/12#issuecomment-7',
+          description: 'Fixed on main, please retest',
+        },
+      ],
     });
   });
 });
