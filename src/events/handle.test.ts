@@ -4,6 +4,8 @@ import {
   issue,
   json,
   pullRequest,
+  quietDiscord,
+  quietImages,
   release,
   repository,
   testConfig,
@@ -53,13 +55,12 @@ const setup = (env: Env = channelsEnv) => {
     {
       config,
       github: createGitHub(config.github, github.fetcher),
-      discord: {
-        editReply: async () => {},
-        registerCommands: async () => {},
+      discord: quietDiscord({
         postMessage: async (channelId, message) => {
           posts.push({ channelId, message });
         },
-      },
+      }),
+      images: quietImages(),
       later: (task: Task) => {
         tasks.push(task());
       },
@@ -148,13 +149,12 @@ describe('handleGitHubEvent', () => {
     const handle = handleGitHubEvent({
       config,
       github: createGitHub(config.github, failing.fetcher),
-      discord: {
-        editReply: async () => {},
-        registerCommands: async () => {},
+      discord: quietDiscord({
         postMessage: async (channelId) => {
           posts.push(channelId);
         },
-      },
+      }),
+      images: quietImages(),
       later: (task: Task) => {
         tasks.push(task());
       },

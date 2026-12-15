@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { APIInteraction } from 'discord-api-types/v10';
 import {
+  attachment,
   autocomplete,
   chatInput,
   fakeFetch,
@@ -10,13 +11,17 @@ import {
   messageCommand,
   milestone,
   modalSubmit,
+  picked,
+  quietDiscord,
   release,
   subcommand,
   testConfig,
 } from '../../test/helpers';
 import type { Env } from '../config';
-import type { DiscordApi, Message } from '../discord';
+import type { DiscordApi, Message, Upload } from '../discord';
 import { createGitHub } from '../github';
+import type { Fetch } from '../http';
+import { createImageStore } from '../images';
 import { handleInteraction } from './handle';
 import type { Task } from './types';
 
@@ -55,21 +60,34 @@ const github = fakeFetch((call) => {
   return undefined;
 });
 
-const setup = (env: Env = {}) => {
+const imagesEnv: Env = {
+  DISCORD_BOT_TOKEN: 'bot',
+  DISCORD_IMAGE_CHANNEL: '900',
+  PUBLIC_URL: 'https://hubcord.test',
+};
+
+const savedId = '1500000000000000009';
+const sourceId = '1500000000000000001';
+
+const setup = (
+  env: Env = {},
+  overrides: Partial<DiscordApi> = {},
+  fetcher: Fetch = github.fetcher
+) => {
   const config = testConfig(env);
   const edits: { token: string; message: Message }[] = [];
   const tasks: Promise<void>[] = [];
-  const discord: DiscordApi = {
+  const discord = quietDiscord({
     editReply: async (token, message) => {
       edits.push({ token, message });
     },
-    postMessage: async () => {},
-    registerCommands: async () => {},
-  };
+    ...overrides,
+  });
   const handle = handleInteraction({
     config,
     discord,
-    github: createGitHub(config.github, github.fetcher),
+    github: createGitHub(config.github, fetcher),
+    images: createImageStore(config, discord),
     later: (task: Task) => {
       tasks.push(task());
     },
@@ -112,15 +130,69 @@ describe('handleInteraction', () => {
     const { response } = await run(
       chatInput('issue', [subcommand('new', [{ name: 'type', type: 3, value: 'bug' }])])
     );
-    expect(response).toMatchObject({ type: 9, data: { custom_id: 'issue:bug' } });
+    expect(response).toMatchObject({ type: 9, data: { custom_id: 'issue:::bug' } });
   });
 
   test('opens the issue form without a label', async () => {
     const { run } = setup();
     expect((await run(chatInput('issue', [subcommand('new')]))).response).toMatchObject({
       type: 9,
-      data: { custom_id: 'issue:' },
+      data: { custom_id: 'issue:::' },
     });
+  });
+
+  test('the form offers milestones, urgency and files', async () => {
+    const { run } = setup({ ...imagesEnv, GITHUB_MILESTONE: '1' });
+    const { response } = await run(chatInput('issue', [subcommand('new')]));
+    expect(response).toMatchObject({
+      type: 9,
+      data: {
+        components: [
+          { label: 'Title' },
+          { label: 'Description' },
+          {
+            label: 'Milestone',
+            component: {
+              type: 3,
+              custom_id: 'milestone',
+              options: [
+                { label: 'No milestone', value: 'none' },
+                { label: 'v1', value: '1', default: true },
+              ],
+            },
+          },
+          { label: 'Urgency', component: { type: 3, custom_id: 'urgency' } },
+          { label: 'Files', component: { type: 19, custom_id: 'files', required: false } },
+        ],
+      },
+    });
+    expect(JSON.stringify(response)).not.toContain('"value":"none","default":true');
+  });
+
+  test('leaves the milestone out when GitHub cannot list milestones', async () => {
+    const failing = fakeFetch(() => json({}, 500));
+    const { run } = setup({}, {}, failing.fetcher);
+    const { response } = await run(chatInput('issue', [subcommand('new')]));
+    expect(response).toMatchObject({
+      type: 9,
+      data: { components: [{ label: 'Title' }, { label: 'Description' }, { label: 'Urgency' }] },
+    });
+  });
+
+  test('takes a deadline when it is a real date', async () => {
+    const { run } = setup();
+    const open = (due: string) =>
+      run(chatInput('issue', [subcommand('new', [{ name: 'due', type: 3, value: due }])]));
+    expect((await open('2027-01-15')).response).toMatchObject({
+      type: 9,
+      data: { custom_id: 'issue:2027-01-15::' },
+    });
+    for (const due of ['2027-02-30', '15/01/2027']) {
+      expect((await open(due)).response).toMatchObject({
+        type: 4,
+        data: { content: 'Write the deadline as YYYY-MM-DD, like 2027-01-15.' },
+      });
+    }
   });
 
   test('refuses an unknown label', async () => {
@@ -171,18 +243,43 @@ describe('handleInteraction', () => {
     expect(response).toMatchObject({
       type: 9,
       data: {
-        custom_id: 'issue:',
+        custom_id: 'issue:::',
         components: [
           { component: { value: 'App crashes on start' } },
           { component: { value: 'App crashes on start\nSteps: open it' } },
+          { label: 'Milestone' },
+          { label: 'Urgency' },
         ],
       },
     });
   });
 
+  test('remembers the message when its files can be copied', async () => {
+    const { run } = setup(imagesEnv);
+    const withFiles = interaction({
+      type: 2,
+      data: {
+        id: 'cmd-2',
+        name: 'Create issue',
+        type: 3,
+        target_id: sourceId,
+        resolved: {
+          messages: { [sourceId]: { id: sourceId, content: '', attachments: [attachment('a-1')] } },
+        },
+      },
+    });
+    expect((await run(withFiles)).response).toMatchObject({
+      type: 9,
+      data: { custom_id: `issue::${sourceId}:` },
+    });
+    expect((await run(messageCommand('No files'))).response).toMatchObject({
+      data: { custom_id: 'issue:::' },
+    });
+  });
+
   test('creates the issue from the form', async () => {
     const { run } = setup();
-    const { response, edit } = await run(modalSubmit('issue:bug', ' Crash ', ' Steps '));
+    const { response, edit } = await run(modalSubmit('issue:::bug', ' Crash ', ' Steps '));
     expect(response).toEqual({ type: 5, data: { flags: 64 } });
     expect(edit?.content).toBe('Opened [#42 Issue 42](https://github.com/acme/widgets/issues/42)');
     expect(github.calls.at(-1)?.body).toEqual({
@@ -191,6 +288,143 @@ describe('handleInteraction', () => {
       labels: ['bug'],
       assignees: [],
     });
+  });
+
+  test('creates the issue with a deadline, milestone, urgency and files', async () => {
+    const posts: { channelId: string; message: Message; files: Upload[] }[] = [];
+    const captions: unknown[][] = [];
+    const reads: string[][] = [];
+    const { run } = setup(imagesEnv, {
+      getMessage: async (channelId, messageId) => {
+        reads.push([channelId, messageId]);
+        return { id: messageId, attachments: [attachment('a-1')] as never };
+      },
+      postFiles: async (channelId, message, files) => {
+        posts.push({ channelId, message, files });
+        return {
+          id: savedId,
+          attachments: files.map((file) => attachment(file.name, { filename: file.name })) as never,
+        };
+      },
+      editMessage: async (...args) => {
+        captions.push(args);
+      },
+    });
+    const { edit } = await run(
+      modalSubmit(
+        `issue:2027-01-15:${sourceId}:bug`,
+        'Crash',
+        'Steps',
+        {},
+        [
+          picked('milestone', ['1']),
+          picked('urgency', ['high']),
+          picked('files', ['u-1', 'u-2'], 19),
+        ],
+        {
+          attachments: {
+            'u-1': attachment('u-1', { filename: 'screen.png' }),
+            'u-2': attachment('u-2', { filename: 'clip.mov', content_type: 'video/quicktime' }),
+          },
+        }
+      )
+    );
+    expect(edit?.content).toBe('Opened [#42 Issue 42](https://github.com/acme/widgets/issues/42)');
+    expect(reads).toEqual([['channel-1', sourceId]]);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.channelId).toBe('900');
+    expect(posts[0]?.message.content).toBe('Files for a new issue: Crash');
+    expect(posts[0]?.files.map((file) => file.name)).toEqual([
+      expect.stringMatching(/^[a-f0-9]{32}\.png$/),
+      expect.stringMatching(/^[a-f0-9]{32}\.png$/),
+      expect.stringMatching(/^[a-f0-9]{32}\.mov$/),
+    ]);
+    const created = github.calls.at(-1)?.body as { body: string };
+    expect(created).toMatchObject({ labels: ['bug', 'priority: high'], milestone: 1 });
+    const link = `https://hubcord\\.test/images/${savedId}/[a-f0-9]{32}`;
+    expect(created.body).toMatch(
+      new RegExp(
+        [
+          '^Steps\n\nDeadline: 2027-01-15\n\n\\*\\*Files\\*\\*',
+          `!\\[a-1\\.png\\]\\(${link}\\.png\\)`,
+          `!\\[screen\\.png\\]\\(${link}\\.png\\)`,
+          `\\[clip\\.mov\\]\\(${link}\\.mov\\)\n\n---\nReported on Discord by tester$`,
+        ].join('\n')
+      )
+    );
+    expect(captions).toEqual([
+      [
+        '900',
+        savedId,
+        expect.objectContaining({
+          content: 'Files for [#42 Issue 42](https://github.com/acme/widgets/issues/42)',
+        }),
+      ],
+    ]);
+  });
+
+  test('a picked "No milestone" and normal urgency add nothing', async () => {
+    const { run } = setup({ GITHUB_MILESTONE: '1' });
+    await run(
+      modalSubmit('issue:::', 'Crash', '', {}, [
+        picked('milestone', ['none']),
+        picked('urgency', ['normal']),
+      ])
+    );
+    const created = github.calls.at(-1)?.body;
+    expect(created).toMatchObject({ labels: [] });
+    expect(created).not.toHaveProperty('milestone');
+  });
+
+  test('tells the user when files could not be copied or saved', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const { run } = setup(imagesEnv, {
+      getMessage: async () => {
+        throw new Error('no access');
+      },
+      postFiles: async () => {
+        throw new Error('too big');
+      },
+    });
+    const { edit } = await run(
+      modalSubmit(`issue::${sourceId}:`, 'Crash', '', {}, [picked('files', ['u-1'], 19)], {
+        attachments: { 'u-1': attachment('u-1') },
+      })
+    );
+    expect(edit?.content).toBe(
+      [
+        'Opened [#42 Issue 42](https://github.com/acme/widgets/issues/42)',
+        'The files in the message could not be copied.',
+        'The files could not be saved.',
+      ].join('\n')
+    );
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  test('leaves out files over the limit and survives a failed caption', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const { run } = setup(imagesEnv, {
+      postFiles: async () => ({ id: savedId, attachments: [] }),
+      editMessage: async () => {
+        throw new Error('gone');
+      },
+    });
+    const big = { size: 11 * 1024 * 1024 };
+    const { edit } = await run(
+      modalSubmit('issue:::', 'Crash', '', {}, [picked('files', ['u-1', 'u-2', 'u-3'], 19)], {
+        attachments: {
+          'u-1': attachment('u-1'),
+          'u-2': attachment('u-2', big),
+          'u-3': attachment('u-3', big),
+        },
+      })
+    );
+    expect(edit?.content).toContain(
+      'Left out 2 files: an issue takes up to 10 files of 10 MB each.'
+    );
+    expect(warn).toHaveBeenCalledWith('Could not caption the files', expect.any(Error));
+    warn.mockRestore();
   });
 
   test('needs a title in the form', async () => {
@@ -265,12 +499,9 @@ describe('handleInteraction', () => {
     const config = testConfig();
     const handle = handleInteraction({
       config,
-      discord: {
-        editReply: async () => {},
-        postMessage: async () => {},
-        registerCommands: async () => {},
-      },
+      discord: quietDiscord(),
       github: createGitHub(config.github, failing.fetcher),
+      images: createImageStore(config, quietDiscord()),
       later: () => {},
     });
     const response = await handle(

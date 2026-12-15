@@ -53,11 +53,12 @@ const fieldsOf = (component: APIModalSubmissionComponent): ModalSubmitComponent[
   return [];
 };
 
+const valuesOf = (field: ModalSubmitComponent): string[] => {
+  if ('values' in field) return field.values;
+  return typeof field.value === 'string' ? [field.value] : [];
+};
+
 export const modalValues = (components: APIModalSubmissionComponent[]) =>
   Object.fromEntries(
-    components
-      .flatMap(fieldsOf)
-      .flatMap((field) =>
-        field.type === ComponentType.TextInput ? [[field.custom_id, field.value]] : []
-      )
-  ) as Record<string, string | undefined>;
+    components.flatMap(fieldsOf).map((field) => [field.custom_id, valuesOf(field)])
+  ) as Record<string, string[] | undefined>;

@@ -4,19 +4,31 @@ Use GitHub from Discord. Open issues and check milestones, releases and your pro
 
 ## Commands
 
-| Command                                   | What it does                                                             |
-| ----------------------------------------- | ------------------------------------------------------------------------ |
-| `/issue new`                              | Opens a form and creates an issue. Pick a label as the type, like `bug`. |
-| `/issue list`                             | Lists open, closed or all issues, optionally by label.                   |
-| `/issue view`                             | Shows one issue.                                                         |
-| `/milestones`                             | Shows milestones with progress and due dates.                            |
-| `/releases`                               | Shows the latest releases.                                               |
-| `/roadmap`                                | Shows open items on your GitHub project, grouped by status.              |
-| Right-click a message, Apps, Create issue | Turns a message into an issue.                                           |
+| Command                                   | What it does                                                                                        |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `/issue new`                              | Opens a form and creates an issue. Pick a label as the type, like `bug`, and a deadline with `due`. |
+| `/issue list`                             | Lists open, closed or all issues, optionally by label.                                              |
+| `/issue view`                             | Shows one issue.                                                                                    |
+| `/milestones`                             | Shows milestones with progress and due dates.                                                       |
+| `/releases`                               | Shows the latest releases.                                                                          |
+| `/roadmap`                                | Shows open items on your GitHub project, grouped by status.                                         |
+| Right-click a message, Apps, Create issue | Turns a message into an issue.                                                                      |
 
 Replies are only visible to the person who asked, unless you set `PUBLIC_REPLIES=true`.
 
 Issues opened from Discord end with a line saying who reported them.
+
+## The issue form
+
+- Title and description.
+- Milestone: pick one of the open milestones, or none. `GITHUB_MILESTONE` sets which one is picked at first.
+- Urgency: Urgent, High, Normal or Low. It adds the label `priority: urgent`, `priority: high` or `priority: low`. Normal adds no label.
+- Files: up to 10 screenshots or recordings of 10 MB each, when `DISCORD_IMAGE_CHANNEL` is set.
+- Deadline: `/issue new due:2027-01-15` adds `Deadline: 2027-01-15` to the issue. GitHub issues have no due date of their own.
+
+Discord deletes form uploads after a while, and its file links expire. So hubcord posts the files in `DISCORD_IMAGE_CHANNEL` and links them in the issue as `https://your-domain/images/...`. These links always open a fresh copy from Discord, and images show inside the issue. Anyone with a link can open that file, and the links work while hubcord runs and the post in Discord exists.
+
+Create issue on a message copies the message's files too.
 
 ## Channel posts
 
@@ -51,30 +63,38 @@ To post in channels as well:
    - Events: choose "Let me select individual events", then only Issues, Pull requests and Releases
 5. Set `GITHUB_WEBHOOK_SECRET` and the channel variables below, then redeploy.
 
+To save files from the issue form:
+
+1. Create a channel for the files. It can be private, as long as the bot can see it.
+2. Add the bot with these permissions instead (view channels, send messages, embed links, attach files, read message history): `https://discord.com/oauth2/authorize?client_id=YOUR_APPLICATION_ID&scope=bot+applications.commands&permissions=117760`
+3. Set `DISCORD_IMAGE_CHANNEL` to the channel ID, and `PUBLIC_URL` to hubcord's address unless you deploy on Railway, then redeploy.
+
 ## Variables
 
-| Name                      | Required | Example                   | What it does                                                        |
-| ------------------------- | -------- | ------------------------- | ------------------------------------------------------------------- |
-| `DISCORD_APPLICATION_ID`  | yes      | `123456789012345678`      | Your Discord app.                                                   |
-| `DISCORD_PUBLIC_KEY`      | yes      | `a1b2...`                 | Checks that requests come from Discord.                             |
-| `DISCORD_GUILD_ID`        | yes      | `123456789012345678`      | The only server hubcord answers.                                    |
-| `DISCORD_BOT_TOKEN`       | no       |                           | Registers the slash commands on start and posts in channels.        |
-| `DISCORD_WRITE_ROLE_IDS`  | no       | `111,222`                 | Roles allowed to open issues. Everyone in the server can if empty.  |
-| `PUBLIC_REPLIES`          | no       | `true`                    | Show replies to the whole channel.                                  |
-| `GITHUB_TOKEN`            | yes      |                           | Token for the GitHub API.                                           |
-| `GITHUB_REPOSITORY`       | yes      | `octocat/hello-world`     | The repository to work with.                                        |
-| `GITHUB_ASSIGNEES`        | no       | `octocat`                 | Assign new issues to these people.                                  |
-| `GITHUB_LABELS`           | no       | `from-discord`            | Add these labels to new issues.                                     |
-| `GITHUB_MILESTONE`        | no       | `current` or `4`          | Milestone for new issues. `current` picks the open one due soonest. |
-| `GITHUB_PROJECT`          | no       | `octocat/6`               | Project for `/roadmap` and new issues, as owner and number.         |
-| `GITHUB_WEBHOOK_SECRET`   | no       |                           | Checks that webhook deliveries come from GitHub.                    |
-| `DISCORD_LABEL_CHANNELS`  | no       | `bug:111,enhancement:222` | Post new issues with these labels in these channels.                |
-| `DISCORD_RELEASE_CHANNEL` | no       | `333`                     | Post published releases here.                                       |
-| `DISCORD_MERGE_CHANNEL`   | no       | `333`                     | Post pull requests merged into the default branch here.             |
-| `POST_ISSUES_FROM`        | no       | `anyone`                  | Who can have their issues posted. `collaborators` by default.       |
-| `PORT`                    | no       | `3000`                    | Port to listen on.                                                  |
+| Name                      | Required | Example                       | What it does                                                        |
+| ------------------------- | -------- | ----------------------------- | ------------------------------------------------------------------- |
+| `DISCORD_APPLICATION_ID`  | yes      | `123456789012345678`          | Your Discord app.                                                   |
+| `DISCORD_PUBLIC_KEY`      | yes      | `a1b2...`                     | Checks that requests come from Discord.                             |
+| `DISCORD_GUILD_ID`        | yes      | `123456789012345678`          | The only server hubcord answers.                                    |
+| `DISCORD_BOT_TOKEN`       | no       |                               | Registers the slash commands on start and posts in channels.        |
+| `DISCORD_WRITE_ROLE_IDS`  | no       | `111,222`                     | Roles allowed to open issues. Everyone in the server can if empty.  |
+| `PUBLIC_REPLIES`          | no       | `true`                        | Show replies to the whole channel.                                  |
+| `GITHUB_TOKEN`            | yes      |                               | Token for the GitHub API.                                           |
+| `GITHUB_REPOSITORY`       | yes      | `octocat/hello-world`         | The repository to work with.                                        |
+| `GITHUB_ASSIGNEES`        | no       | `octocat`                     | Assign new issues to these people.                                  |
+| `GITHUB_LABELS`           | no       | `from-discord`                | Add these labels to new issues.                                     |
+| `GITHUB_MILESTONE`        | no       | `current` or `4`              | Milestone for new issues. `current` picks the open one due soonest. |
+| `GITHUB_PROJECT`          | no       | `octocat/6`                   | Project for `/roadmap` and new issues, as owner and number.         |
+| `GITHUB_WEBHOOK_SECRET`   | no       |                               | Checks that webhook deliveries come from GitHub.                    |
+| `DISCORD_LABEL_CHANNELS`  | no       | `bug:111,enhancement:222`     | Post new issues with these labels in these channels.                |
+| `DISCORD_RELEASE_CHANNEL` | no       | `333`                         | Post published releases here.                                       |
+| `DISCORD_MERGE_CHANNEL`   | no       | `333`                         | Post pull requests merged into the default branch here.             |
+| `DISCORD_IMAGE_CHANNEL`   | no       | `444`                         | Save files from the issue form here.                                |
+| `PUBLIC_URL`              | no       | `https://hubcord.example.com` | hubcord's address, for file links. Railway fills it in.             |
+| `POST_ISSUES_FROM`        | no       | `anyone`                      | Who can have their issues posted. `collaborators` by default.       |
+| `PORT`                    | no       | `3000`                        | Port to listen on.                                                  |
 
-Channel posts need `DISCORD_BOT_TOKEN` and `GITHUB_WEBHOOK_SECRET`.
+Channel posts need `DISCORD_BOT_TOKEN` and `GITHUB_WEBHOOK_SECRET`. Files need `DISCORD_BOT_TOKEN` and `PUBLIC_URL`.
 
 ## Development
 

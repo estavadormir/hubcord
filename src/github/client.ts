@@ -49,7 +49,7 @@ type ClosingData = {
 
 type RequestOptions = { method?: string; body?: unknown };
 
-const labelsTtl = 60_000;
+const cacheTtl = 60_000;
 const maxProjectPages = 10;
 const maxClosingIssues = 20;
 const noDueDate = Number.MAX_SAFE_INTEGER;
@@ -57,7 +57,13 @@ const noDueDate = Number.MAX_SAFE_INTEGER;
 const dueTime = (milestone: Milestone) =>
   milestone.due_on ? Date.parse(milestone.due_on) : noDueDate;
 
-const byDueDate = (a: Milestone, b: Milestone) => dueTime(a) - dueTime(b);
+export const byDueDate = (a: Milestone, b: Milestone) => dueTime(a) - dueTime(b);
+
+export const pickMilestone = (setting: string | undefined, open: Milestone[]) => {
+  if (!setting) return undefined;
+  if (setting !== 'current') return Number(setting);
+  return [...open].sort(byDueDate)[0]?.number;
+};
 
 const toItem = (node: RawProjectNode): ProjectItem => ({
   status: node.status?.name ?? 'No status',
@@ -85,6 +91,7 @@ export const createGitHub = (
   };
 
   let labelCache: { at: number; names: string[] } | undefined;
+  let milestoneCache: { at: number; open: Milestone[] } | undefined;
   let projectId: string | undefined;
 
   const request = async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
@@ -113,7 +120,7 @@ export const createGitHub = (
   };
 
   const labels = async () => {
-    if (labelCache && now() - labelCache.at < labelsTtl) return labelCache.names;
+    if (labelCache && now() - labelCache.at < cacheTtl) return labelCache.names;
     const result = await request<Label[]>(`${repo}/labels?per_page=100`);
     labelCache = { at: now(), names: result.map((label) => label.name) };
     return labelCache.names;
@@ -138,11 +145,16 @@ export const createGitHub = (
 
   const releases = () => request<Release[]>(`${repo}/releases?per_page=10`);
 
-  const resolveMilestone = async () => {
-    if (!config.milestone) return undefined;
-    if (config.milestone !== 'current') return Number(config.milestone);
-    const open = await milestones('open');
-    return [...open].sort(byDueDate)[0]?.number;
+  const openMilestones = async () => {
+    if (milestoneCache && now() - milestoneCache.at < cacheTtl) return milestoneCache.open;
+    milestoneCache = { at: now(), open: await milestones('open') };
+    return milestoneCache.open;
+  };
+
+  const resolveMilestone = async (chosen: NewIssue['milestone']) => {
+    if (chosen !== undefined) return chosen ?? undefined;
+    const open = config.milestone === 'current' ? await openMilestones() : [];
+    return pickMilestone(config.milestone, open);
   };
 
   const resolveProjectId = async (project: ProjectConfig) => {
@@ -165,7 +177,7 @@ export const createGitHub = (
   };
 
   const createIssue = async (draft: NewIssue): Promise<CreatedIssue> => {
-    const milestone = await resolveMilestone();
+    const milestone = await resolveMilestone(draft.milestone);
     const created = await request<Issue>(`${repo}/issues`, {
       method: 'POST',
       body: {
@@ -226,7 +238,17 @@ export const createGitHub = (
     return results.filter((item): item is Issue => Boolean(item && !item.pull_request));
   };
 
-  return { labels, issues, issue, milestones, releases, createIssue, project, closedBy };
+  return {
+    labels,
+    issues,
+    issue,
+    milestones,
+    openMilestones,
+    releases,
+    createIssue,
+    project,
+    closedBy,
+  };
 };
 
 export type GitHub = ReturnType<typeof createGitHub>;

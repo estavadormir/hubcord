@@ -1,17 +1,25 @@
 import {
   type APIInteractionResponse,
   type APILabelComponent,
+  type APISelectMenuOption,
   ComponentType,
   InteractionResponseType,
   MessageFlags,
   TextInputStyle,
 } from 'discord-api-types/v10';
 
+export type Choice = APISelectMenuOption;
+
 export type ModalDraft = {
   customId: string;
   title?: string;
   body?: string;
+  milestones?: Choice[];
+  urgencies?: Choice[];
+  files?: boolean;
 };
+
+export const maxUploads = 10;
 
 export const pong = (): APIInteractionResponse => ({ type: InteractionResponseType.Pong });
 
@@ -50,7 +58,33 @@ const textField = (
   },
 });
 
-export const issueModal = ({ customId, title, body }: ModalDraft): APIInteractionResponse => ({
+const selectField = (label: string, customId: string, options: Choice[]): APILabelComponent => ({
+  type: ComponentType.Label,
+  label,
+  component: { type: ComponentType.StringSelect, custom_id: customId, options },
+});
+
+const filesField = (): APILabelComponent => ({
+  type: ComponentType.Label,
+  label: 'Files',
+  description: `Screenshots or recordings, up to ${maxUploads} files of 10 MB each`,
+  component: {
+    type: ComponentType.FileUpload,
+    custom_id: 'files',
+    min_values: 0,
+    max_values: maxUploads,
+    required: false,
+  },
+});
+
+export const issueModal = ({
+  customId,
+  title,
+  body,
+  milestones = [],
+  urgencies = [],
+  files = false,
+}: ModalDraft): APIInteractionResponse => ({
   type: InteractionResponseType.Modal,
   data: {
     custom_id: customId,
@@ -58,6 +92,9 @@ export const issueModal = ({ customId, title, body }: ModalDraft): APIInteractio
     components: [
       textField('Title', 'title', TextInputStyle.Short, 256, true, title),
       textField('Description', 'body', TextInputStyle.Paragraph, 4000, false, body),
+      ...(milestones.length ? [selectField('Milestone', 'milestone', milestones)] : []),
+      ...(urgencies.length ? [selectField('Urgency', 'urgency', urgencies)] : []),
+      ...(files ? [filesField()] : []),
     ],
   },
 });

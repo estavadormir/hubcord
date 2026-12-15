@@ -13,6 +13,7 @@ export type Verifiers = {
 };
 
 const maxBodyBytes = 2 * 1024 * 1024;
+const imageCache = 'public, max-age=300';
 const scalarVersion = '1.88.0';
 
 const securityHeaders = {
@@ -47,6 +48,31 @@ export const createApp = (deps: Deps, verifiers: Verifiers) => {
       response: t.Object({ status: t.Literal('ok') }),
       detail: { summary: 'Health check', tags: ['Health'] },
     })
+    .get(
+      '/images/:message/:file',
+      async ({ params, redirect, set, status }) => {
+        const found = await deps.images.find(params.message, params.file).catch((error) => {
+          console.error('Could not look up an image', error);
+          return { status: 'failed' as const };
+        });
+        if (found.status === 'found') {
+          set.headers['cache-control'] = imageCache;
+          return redirect(found.url, 302);
+        }
+        if (found.status === 'busy') return status(429, 'Too many image lookups, try again soon');
+        if (found.status === 'failed') return status(502, 'Discord did not answer');
+        return status(404, 'No such image');
+      },
+      {
+        params: t.Object({ message: t.String(), file: t.String() }),
+        detail: {
+          summary: 'Issue images',
+          description:
+            'Sends the browser to a fresh Discord link for an image saved with an issue. Discord file links expire, these do not.',
+          tags: ['Images'],
+        },
+      }
+    )
     .post(
       '/interactions',
       async ({ body, headers, status }) => {

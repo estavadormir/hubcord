@@ -101,6 +101,7 @@ export type NewIssue = {
   title: string;
   body: string;
   labels: string[];
+  milestone?: number | null;
 };
 
 export type CreatedIssue = {

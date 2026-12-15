@@ -42,8 +42,16 @@ describe('options', () => {
       { type: 18, id: 1, component: { type: 4, id: 2, custom_id: 'title', value: 'T' } },
       { type: 1, id: 3, components: [{ type: 4, id: 4, custom_id: 'body', value: 'B' }] },
       { type: 18, id: 5, component: { type: 3, id: 6, custom_id: 'pick', values: ['a'] } },
-      { type: 10, id: 7 },
+      { type: 18, id: 7, component: { type: 19, id: 8, custom_id: 'files', values: ['f'] } },
+      { type: 18, id: 9, component: { type: 21, id: 10, custom_id: 'radio', value: null } },
+      { type: 10, id: 11 },
     ] as unknown as APIModalSubmissionComponent[];
-    expect(modalValues(components)).toEqual({ title: 'T', body: 'B' });
+    expect(modalValues(components)).toEqual({
+      title: ['T'],
+      body: ['B'],
+      pick: ['a'],
+      files: ['f'],
+      radio: [],
+    });
   });
 });

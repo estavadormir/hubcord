@@ -18,6 +18,7 @@ export type DiscordConfig = {
   labelChannels: LabelChannel[];
   releaseChannelId?: string;
   mergeChannelId?: string;
+  imageChannelId?: string;
   postIssuesFrom: IssueAuthors;
 };
 
@@ -40,6 +41,7 @@ export type GitHubConfig = {
 
 export type Config = {
   port: number;
+  publicUrl?: string;
   discord: DiscordConfig;
   github: GitHubConfig;
 };
@@ -106,6 +108,15 @@ const issueAuthors = (env: Env): IssueAuthors => {
   return value;
 };
 
+const publicUrl = (env: Env) => {
+  const value = read(env, 'PUBLIC_URL');
+  if (value && !/^https?:\/\/[^\s/]+\/?$/.test(value)) {
+    throw new Error(`Invalid PUBLIC_URL: ${value}`);
+  }
+  const domain = read(env, 'RAILWAY_PUBLIC_DOMAIN');
+  return value?.replace(/\/$/, '') ?? (domain ? `https://${domain}` : undefined);
+};
+
 const postsToChannels = (config: Config) =>
   Boolean(
     config.discord.labelChannels.length ||
@@ -123,8 +134,16 @@ const checkChannels = (config: Config) => {
   return config;
 };
 
+const checkImages = (config: Config) => {
+  if (!config.discord.imageChannelId) return config;
+  if (!config.discord.botToken) throw new Error('DISCORD_BOT_TOKEN is needed to save images');
+  if (!config.publicUrl) throw new Error('PUBLIC_URL is needed to link images');
+  return config;
+};
+
 const buildConfig = (env: Env): Config => ({
   port: Number(read(env, 'PORT') ?? 3000),
+  publicUrl: publicUrl(env),
   discord: {
     applicationId: required(env, 'DISCORD_APPLICATION_ID'),
     publicKey: required(env, 'DISCORD_PUBLIC_KEY'),
@@ -136,6 +155,7 @@ const buildConfig = (env: Env): Config => ({
     labelChannels: labelChannels(env),
     releaseChannelId: channelId(env, 'DISCORD_RELEASE_CHANNEL'),
     mergeChannelId: channelId(env, 'DISCORD_MERGE_CHANNEL'),
+    imageChannelId: channelId(env, 'DISCORD_IMAGE_CHANNEL'),
     postIssuesFrom: issueAuthors(env),
   },
   github: {
@@ -150,4 +170,5 @@ const buildConfig = (env: Env): Config => ({
   },
 });
 
-export const loadConfig = (env: Env = process.env): Config => checkChannels(buildConfig(env));
+export const loadConfig = (env: Env = process.env): Config =>
+  checkImages(checkChannels(buildConfig(env)));

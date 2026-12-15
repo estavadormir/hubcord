@@ -82,6 +82,7 @@ const base = {
   version: 1,
   guild_id: 'guild-1',
   channel_id: 'channel-1',
+  channel: { id: 'channel-1', type: 0 },
   member: { roles: ['role-write'], user: { id: 'user-1', username: 'tester' } },
 };
 
@@ -113,7 +114,30 @@ export const messageCommand = (content: string, extra = {}) =>
     ...extra,
   });
 
-export const modalSubmit = (customId: string, title: string, body: string, extra = {}) =>
+export const picked = (customId: string, values: string[], type = 3) => ({
+  type: 18,
+  id: 9,
+  component: { type, id: 10, custom_id: customId, values },
+});
+
+export const attachment = (id: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  filename: `${id}.png`,
+  content_type: 'image/png',
+  size: 1000,
+  url: `https://cdn.discordapp.com/ephemeral-attachments/1/${id}/${id}.png?ex=1`,
+  proxy_url: `https://media.discordapp.net/ephemeral-attachments/1/${id}/${id}.png`,
+  ...overrides,
+});
+
+export const modalSubmit = (
+  customId: string,
+  title: string,
+  body: string,
+  extra = {},
+  fields: unknown[] = [],
+  resolved?: unknown
+) =>
   interaction({
     type: 5,
     data: {
@@ -121,7 +145,9 @@ export const modalSubmit = (customId: string, title: string, body: string, extra
       components: [
         { type: 18, id: 1, component: { type: 4, id: 2, custom_id: 'title', value: title } },
         { type: 18, id: 3, component: { type: 4, id: 4, custom_id: 'body', value: body } },
+        ...fields,
       ],
+      ...(resolved ? { resolved } : {}),
     },
     ...extra,
   });
