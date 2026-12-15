@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { start } from '../../src/server';
 import {
+  attachment,
   chatInput,
   createKeys,
   githubSignature,
   issue,
   milestone,
   modalSubmit,
+  picked,
   pullRequest,
   release,
   repository,
@@ -15,22 +17,36 @@ import {
   type TestKeys,
 } from '../helpers';
 
-type Recorded = { method: string; path: string; body: unknown; authorization: string | null };
+type Recorded = {
+  method: string;
+  path: string;
+  body: unknown;
+  files: File[];
+  authorization: string | null;
+};
 
-const fakeServer = (route: (request: Request, url: URL) => Response) => {
+type Route = (request: Request, url: URL, files: File[]) => Response;
+
+const fakeServer = (route: Route) => {
   const requests: Recorded[] = [];
   const server = Bun.serve({
     port: 0,
     fetch: async (request) => {
       const url = new URL(request.url);
-      const text = await request.text();
+      const isForm = request.headers.get('content-type')?.startsWith('multipart/form-data');
+      const form = isForm ? await request.formData() : undefined;
+      const files = [...(form?.values() ?? [])].filter(
+        (value) => typeof value !== 'string'
+      ) as unknown as File[];
+      const text = form ? '' : await request.text();
       requests.push({
         method: request.method,
         path: `${url.pathname}${url.search}`,
         body: text ? JSON.parse(text) : undefined,
+        files,
         authorization: request.headers.get('authorization'),
       });
-      return route(request, url);
+      return route(request, url, files);
     },
   });
   return { server, requests, url: `http://localhost:${server.port}` };
@@ -74,7 +90,23 @@ const github = fakeServer((request, url) => {
   return Response.json({ message: 'Not Found' }, { status: 404 });
 });
 
-const discord = fakeServer(() => new Response(null, { status: 204 }));
+const savedId = '1500000000000000009';
+
+const savedFiles = (files: File[]) =>
+  files.map(({ name }) => ({
+    id: name,
+    filename: name,
+    url: `${discord.url}/cdn/saved/${name}?ex=1`,
+  }));
+
+const discord = fakeServer((request, url, files) => {
+  if (url.pathname.startsWith('/cdn/')) return new Response('png bytes');
+  if (request.method === 'POST' && url.pathname === '/channels/900/messages') {
+    return Response.json({ id: savedId, attachments: savedFiles(files) });
+  }
+  if (url.pathname === `/channels/900/messages/${savedId}`) return Response.json({ id: savedId });
+  return new Response(null, { status: 204 });
+});
 
 describe('hubcord end to end', () => {
   let keys: TestKeys;
@@ -99,6 +131,8 @@ describe('hubcord end to end', () => {
       DISCORD_LABEL_CHANNELS: 'bug:100',
       DISCORD_RELEASE_CHANNEL: '300',
       DISCORD_MERGE_CHANNEL: '300',
+      DISCORD_IMAGE_CHANNEL: '900',
+      PUBLIC_URL: 'https://hubcord.test',
     });
     base = `http://localhost:${app.server?.port}`;
   });
@@ -119,7 +153,11 @@ describe('hubcord end to end', () => {
   };
 
   const nextEdit = (after: number) =>
-    waitFor(() => discord.requests.slice(after).find((request) => request.method === 'PATCH'));
+    waitFor(() =>
+      discord.requests
+        .slice(after)
+        .find((request) => request.method === 'PATCH' && request.path.startsWith('/webhooks/'))
+    );
 
   test('registers the slash commands when it starts', () => {
     const registration = discord.requests.find((request) => request.method === 'PUT');
@@ -153,7 +191,9 @@ describe('hubcord end to end', () => {
 
   test('opens a GitHub issue from the form', async () => {
     const before = discord.requests.length;
-    const response = await send(modalSubmit('issue:bug', 'Crash on launch', 'Steps to reproduce'));
+    const response = await send(
+      modalSubmit('issue:::bug', 'Crash on launch', 'Steps to reproduce')
+    );
     expect(await response.json()).toEqual({ type: 5, data: { flags: 64 } });
 
     const edit = await nextEdit(before);
@@ -169,6 +209,85 @@ describe('hubcord end to end', () => {
       assignees: [],
       milestone: 1,
     });
+  });
+
+  test('opens the form with milestones, urgency and files', async () => {
+    const response = await send(
+      chatInput('issue', [subcommand('new', [{ name: 'due', type: 3, value: '2027-01-15' }])])
+    );
+    const modal = (await response.json()) as {
+      data: { custom_id: string; components: { label: string }[] };
+    };
+    expect(modal.data.custom_id).toBe('issue:2027-01-15::');
+    expect(modal.data.components.map((component) => component.label)).toEqual([
+      'Title',
+      'Description',
+      'Milestone',
+      'Urgency',
+      'Files',
+    ]);
+  });
+
+  test('saves files from the form and links them through hubcord', async () => {
+    const before = discord.requests.length;
+    const githubBefore = github.requests.length;
+    await send(
+      modalSubmit(
+        'issue:2027-01-15::',
+        'Broken button',
+        'Tap it',
+        {},
+        [picked('milestone', ['1']), picked('urgency', ['urgent']), picked('files', ['u-1'], 19)],
+        {
+          attachments: {
+            'u-1': attachment('u-1', {
+              filename: 'screen.png',
+              url: `${discord.url}/cdn/upload/screen.png?ex=1`,
+            }),
+          },
+        }
+      )
+    );
+    const edit = await nextEdit(before);
+    expect(edit.body).toMatchObject({
+      content: 'Opened [#77 Issue 77](https://github.com/acme/widgets/issues/77)',
+    });
+
+    const upload = discord.requests
+      .slice(before)
+      .find((request) => request.method === 'POST' && request.path === '/channels/900/messages');
+    expect(upload?.authorization).toBe('Bot bot-token');
+    const file = upload?.files[0] as File;
+    expect(file.name).toMatch(/^[a-f0-9]{32}\.png$/);
+    expect(await file.text()).toBe('png bytes');
+
+    const created = github.requests
+      .slice(githubBefore)
+      .find((request) => request.method === 'POST' && request.path.endsWith('/issues'));
+    expect(created?.body).toMatchObject({
+      title: 'Broken button',
+      labels: ['from-discord', 'priority: urgent'],
+      milestone: 1,
+    });
+    expect((created?.body as { body: string } | undefined)?.body).toContain(
+      `Deadline: 2027-01-15\n\n**Files**\n![screen.png](https://hubcord.test/images/${savedId}/${file.name})`
+    );
+
+    const caption = discord.requests
+      .slice(before)
+      .find((request) => request.path === `/channels/900/messages/${savedId}`);
+    expect(caption?.method).toBe('PATCH');
+    expect(caption?.body).toMatchObject({
+      content: 'Files for [#77 Issue 77](https://github.com/acme/widgets/issues/77)',
+    });
+
+    const link = await fetch(`${base}/images/${savedId}/${file.name}`, { redirect: 'manual' });
+    expect(link.status).toBe(302);
+    expect(link.headers.get('location')).toBe(`${discord.url}/cdn/saved/${file.name}?ex=1`);
+    const unknown = await fetch(`${base}/images/${savedId}/${'0'.repeat(32)}.png`, {
+      redirect: 'manual',
+    });
+    expect(unknown.status).toBe(404);
   });
 
   test('lists open issues', async () => {

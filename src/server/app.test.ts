@@ -1,13 +1,16 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import {
   createKeys,
   githubSignature,
+  quietDiscord,
+  quietImages,
   signedHeaders,
   type TestKeys,
   testConfig,
 } from '../../test/helpers';
 import { createVerifier } from '../discord';
 import { createGitHub, createWebhookVerifier } from '../github';
+import type { Found } from '../images';
 import { createApp } from './app';
 
 describe('createApp', () => {
@@ -21,11 +24,8 @@ describe('createApp', () => {
       {
         config,
         github: createGitHub(config.github),
-        discord: {
-          editReply: async () => {},
-          postMessage: async () => {},
-          registerCommands: async () => {},
-        },
+        discord: quietDiscord(),
+        images: quietImages(),
         later: () => {},
       },
       { discord: await createVerifier(keys.publicKey) }
@@ -92,11 +92,8 @@ describe('GitHub webhooks', () => {
       {
         config,
         github: createGitHub(config.github),
-        discord: {
-          editReply: async () => {},
-          postMessage: async () => {},
-          registerCommands: async () => {},
-        },
+        discord: quietDiscord(),
+        images: quietImages(),
         later: () => {},
       },
       {
@@ -151,5 +148,57 @@ describe('GitHub webhooks', () => {
       JSON.stringify({ repository: { full_name: 'acme/widgets' } })
     );
     expect(await response.json()).toEqual({ status: 'ignored' });
+  });
+});
+
+describe('image links', () => {
+  const appWith = async (find: (message: string, file: string) => Promise<Found>) => {
+    const keys = await createKeys();
+    const config = testConfig({ DISCORD_PUBLIC_KEY: keys.publicKey });
+    return createApp(
+      {
+        config,
+        github: createGitHub(config.github),
+        discord: quietDiscord(),
+        images: quietImages({ find }),
+        later: () => {},
+      },
+      { discord: await createVerifier(keys.publicKey) }
+    );
+  };
+
+  const open = async (app: ReturnType<typeof createApp>) =>
+    app.handle(new Request('http://localhost/images/1500000000000000009/abc.png'));
+
+  test('sends the browser to a fresh Discord link', async () => {
+    const asked: string[] = [];
+    const app = await appWith(async (message, file) => {
+      asked.push(message, file);
+      return { status: 'found', url: 'https://cdn.discordapp.com/attachments/1/2/abc.png?ex=1' };
+    });
+    const response = await open(app);
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(
+      'https://cdn.discordapp.com/attachments/1/2/abc.png?ex=1'
+    );
+    expect(response.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(asked).toEqual(['1500000000000000009', 'abc.png']);
+  });
+
+  test.each([
+    ['missing', 404],
+    ['busy', 429],
+  ] as const)('answers %s images with %i', async (state, code) => {
+    const app = await appWith(async () => ({ status: state }));
+    expect((await open(app)).status).toBe(code);
+  });
+
+  test('answers 502 when Discord fails', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    const app = await appWith(async () => {
+      throw new Error('Discord answered 500 for GET');
+    });
+    expect((await open(app)).status).toBe(502);
+    error.mockRestore();
   });
 });

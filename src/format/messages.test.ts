@@ -3,13 +3,15 @@ import { issue, milestone, release } from '../../test/helpers';
 import {
   createdIssue,
   issueCard,
+  issueFiles,
   issueList,
   milestoneLine,
   milestoneList,
+  pendingFiles,
   releaseList,
   roadmap,
 } from './messages';
-import { fitLines, text } from './shared';
+import { fitLines, preview, text } from './shared';
 
 const description = (message: ReturnType<typeof text>) => message.embeds?.[0]?.description;
 
@@ -124,6 +126,28 @@ describe('messages', () => {
     );
     expect(createdIssue({ issue: issue(9), addedToProject: false }, false).content).not.toContain(
       'project'
+    );
+  });
+
+  test('createdIssue adds notes on their own lines', () => {
+    expect(
+      createdIssue({ issue: issue(9), addedToProject: true }, false, ['First.', 'Second.']).content
+    ).toBe('Opened [#9 Issue 9](https://github.com/acme/widgets/issues/9)\nFirst.\nSecond.');
+  });
+
+  test('pendingFiles and issueFiles caption the saved files', () => {
+    expect(pendingFiles('Crash')).toMatchObject({
+      content: 'Files for a new issue: Crash',
+      allowed_mentions: { parse: [] },
+    });
+    expect(issueFiles(issue(9)).content).toBe(
+      'Files for [#9 Issue 9](https://github.com/acme/widgets/issues/9)'
+    );
+  });
+
+  test('preview shows images as plain links', () => {
+    expect(preview('See ![shot.png](https://x/1.png)', 100)).toBe(
+      'See [shot.png](https://x/1.png)'
     );
   });
 });

@@ -39,8 +39,42 @@ describe('responses', () => {
     });
   });
 
+  test('issueModal adds milestone, urgency and file fields', () => {
+    const modal = issueModal({
+      customId: 'issue:::',
+      milestones: [{ label: 'No milestone', value: 'none' }],
+      urgencies: [{ label: 'Normal', value: 'normal', default: true }],
+      files: true,
+    });
+    expect(modal).toMatchObject({
+      data: {
+        components: [
+          { label: 'Title' },
+          { label: 'Description' },
+          {
+            type: 18,
+            label: 'Milestone',
+            component: { type: 3, custom_id: 'milestone', options: [{ value: 'none' }] },
+          },
+          {
+            type: 18,
+            label: 'Urgency',
+            component: { type: 3, custom_id: 'urgency', options: [{ value: 'normal' }] },
+          },
+          {
+            type: 18,
+            label: 'Files',
+            component: { type: 19, custom_id: 'files', min_values: 0, max_values: 10 },
+          },
+        ],
+      },
+    });
+  });
+
   test('issueModal leaves empty fields out', () => {
     const modal = issueModal({ customId: 'issue:' });
     expect(JSON.stringify(modal)).not.toContain('"value"');
+    expect(JSON.stringify(modal)).not.toContain('"Milestone"');
+    expect(JSON.stringify(modal)).not.toContain('"Files"');
   });
 });

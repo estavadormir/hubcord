@@ -6,6 +6,7 @@ describe('loadConfig', () => {
   test('reads the required settings and fills in defaults', () => {
     const config = loadConfig(testEnv);
     expect(config.port).toBe(3000);
+    expect(config.publicUrl).toBeUndefined();
     expect(config.discord).toEqual({
       applicationId: 'app-1',
       publicKey: '00'.repeat(32),
@@ -17,6 +18,7 @@ describe('loadConfig', () => {
       labelChannels: [],
       releaseChannelId: undefined,
       mergeChannelId: undefined,
+      imageChannelId: undefined,
       postIssuesFrom: 'collaborators',
     });
     expect(config.github).toEqual({
@@ -106,6 +108,39 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ...testEnv, DISCORD_BOT_TOKEN: 'b', GITHUB_WEBHOOK_SECRET: 's', [key]: value })
     ).toThrow(message);
+  });
+
+  test('reads the image settings', () => {
+    const config = loadConfig({
+      ...testEnv,
+      DISCORD_BOT_TOKEN: 'bot',
+      DISCORD_IMAGE_CHANNEL: '555',
+      PUBLIC_URL: 'https://hubcord.example.com/',
+    });
+    expect(config.discord.imageChannelId).toBe('555');
+    expect(config.publicUrl).toBe('https://hubcord.example.com');
+  });
+
+  test('falls back to the Railway domain for the public URL', () => {
+    const config = loadConfig({ ...testEnv, RAILWAY_PUBLIC_DOMAIN: 'hubcord.up.railway.app' });
+    expect(config.publicUrl).toBe('https://hubcord.up.railway.app');
+  });
+
+  test.each([
+    ['PUBLIC_URL', 'hubcord.example.com', 'Invalid PUBLIC_URL'],
+    ['PUBLIC_URL', 'https://hubcord.example.com/path', 'Invalid PUBLIC_URL'],
+    ['DISCORD_IMAGE_CHANNEL', '#images', 'Invalid DISCORD_IMAGE_CHANNEL'],
+  ])('rejects an invalid image setting %s', (key, value, message) => {
+    expect(() => loadConfig({ ...testEnv, [key]: value })).toThrow(message);
+  });
+
+  test('images need the bot token and a public URL', () => {
+    expect(() => loadConfig({ ...testEnv, DISCORD_IMAGE_CHANNEL: '5' })).toThrow(
+      'DISCORD_BOT_TOKEN is needed to save images'
+    );
+    expect(() =>
+      loadConfig({ ...testEnv, DISCORD_IMAGE_CHANNEL: '5', DISCORD_BOT_TOKEN: 'b' })
+    ).toThrow('PUBLIC_URL is needed to link images');
   });
 
   test('channel posts need the bot token and the webhook secret', () => {

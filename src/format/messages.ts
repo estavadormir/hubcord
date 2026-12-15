@@ -112,10 +112,21 @@ export const roadmap = (project: Project) => {
   });
 };
 
-export const createdIssue = ({ issue, addedToProject }: CreatedIssue, hasProject: boolean) =>
+const issueLink = (issue: Issue) => link(`#${issue.number} ${issue.title}`, issue.html_url);
+
+export const createdIssue = (
+  { issue, addedToProject }: CreatedIssue,
+  hasProject: boolean,
+  notes: string[] = []
+) =>
   text(
     [
-      `Opened ${link(`#${issue.number} ${issue.title}`, issue.html_url)}`,
+      `Opened ${issueLink(issue)}`,
       ...(hasProject && !addedToProject ? ['It could not be added to the project board.'] : []),
+      ...notes,
     ].join('\n')
   );
+
+export const pendingFiles = (title: string) => text(`Files for a new issue: ${title}`);
+
+export const issueFiles = (issue: Issue) => text(`Files for ${issueLink(issue)}`);

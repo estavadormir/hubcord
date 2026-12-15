@@ -43,6 +43,67 @@ describe('createDiscordApi', () => {
     expect(calls[0]?.body).toEqual({ content: 'hi' });
   });
 
+  test('posts files as a form and returns the message', async () => {
+    const posted = { id: 'm-1', attachments: [{ id: 'a-1', filename: 'x.png' }] };
+    const { fetcher, calls } = fakeFetch(() => json(posted));
+    const result = await createDiscordApi(config.discord, fetcher).postFiles(
+      '555',
+      { content: 'Images' },
+      [{ name: 'x.png', data: new Blob(['png']) }]
+    );
+    expect(result).toEqual(posted as never);
+    expect(calls[0]?.method).toBe('POST');
+    expect(calls[0]?.url).toBe('https://discord.com/api/v10/channels/555/messages');
+    expect(calls[0]?.headers.get('authorization')).toBe('Bot bot-token');
+    expect(calls[0]?.headers.get('content-type')).toBeNull();
+    expect(JSON.parse(String(calls[0]?.form?.get('payload_json')))).toEqual({ content: 'Images' });
+    const file = calls[0]?.form?.get('files[0]') as File;
+    expect(file.name).toBe('x.png');
+    expect(await file.text()).toBe('png');
+  });
+
+  test('reads and edits a channel message', async () => {
+    const { fetcher, calls } = fakeFetch(() => json({ id: 'm-1', attachments: [] }));
+    const api = createDiscordApi(config.discord, fetcher);
+    expect(await api.getMessage('555', 'm-1')).toEqual({ id: 'm-1', attachments: [] });
+    await api.editMessage('555', 'm-1', { content: 'done' });
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ['GET', 'https://discord.com/api/v10/channels/555/messages/m-1'],
+      ['PATCH', 'https://discord.com/api/v10/channels/555/messages/m-1'],
+    ]);
+    expect(calls[0]?.body).toBeUndefined();
+    expect(calls[1]?.body).toEqual({ content: 'done' });
+  });
+
+  test('keeps the status when Discord refuses', async () => {
+    const { fetcher } = fakeFetch(() => json({}, 404));
+    const error = await createDiscordApi(config.discord, fetcher)
+      .getMessage('555', 'm-1')
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ status: 404, message: 'Discord answered 404 for GET' });
+  });
+
+  test('downloads files only from Discord', async () => {
+    const { fetcher, calls } = fakeFetch((call) =>
+      call.url.includes('gone') ? new Response(null, { status: 404 }) : new Response('bytes')
+    );
+    const api = createDiscordApi(config.discord, fetcher);
+    expect(await (await api.download('https://cdn.discordapp.com/a/1/x.png?ex=1')).text()).toBe(
+      'bytes'
+    );
+    expect(await (await api.download('https://media.discordapp.net/a/1/x.png')).text()).toBe(
+      'bytes'
+    );
+    await expect(api.download('https://cdn.discordapp.com/gone.png')).rejects.toThrow(
+      'Discord answered 404 for a file'
+    );
+    await expect(api.download('https://example.com/x.png')).rejects.toThrow(
+      'Not a Discord file link'
+    );
+    expect(calls).toHaveLength(3);
+    expect(calls[0]?.headers.get('authorization')).toBeNull();
+  });
+
   test('waits and retries once when Discord rate limits', async () => {
     let attempts = 0;
     const { fetcher, calls } = fakeFetch(() => {

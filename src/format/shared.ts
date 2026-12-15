@@ -14,8 +14,10 @@ export const names = (items: string[]) =>
 export const date = (iso: string | null) =>
   iso ? `<t:${Math.floor(Date.parse(iso) / 1000)}:D>` : undefined;
 
-export const preview = (text: string, max: number) =>
-  text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
+export const preview = (text: string, max: number) => {
+  const plain = text.replace(/!\[/g, '[');
+  return plain.length > max ? `${plain.slice(0, max).trimEnd()}…` : plain;
+};
 
 const quiet = (message: Message): Message => ({
   ...message,

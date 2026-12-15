@@ -41,6 +41,13 @@ const issueCommand: RESTPostAPIChatInputApplicationCommandsJSONBody = {
           description: 'A label from the repository, like bug or enhancement',
           autocomplete: true,
         },
+        {
+          type: ApplicationCommandOptionType.String,
+          name: 'due',
+          description: 'Deadline as YYYY-MM-DD, like 2027-01-15',
+          min_length: 10,
+          max_length: 10,
+        },
       ],
     },
     {

@@ -8,7 +8,7 @@ import {
   pullRequest,
   testConfig,
 } from '../../test/helpers';
-import { createGitHub, isNotFound } from './client';
+import { createGitHub, isNotFound, pickMilestone } from './client';
 
 const projectPage = (items: unknown[], hasNextPage = false, endCursor: string | null = null) => ({
   data: {
@@ -96,6 +96,38 @@ describe('createGitHub', () => {
       assignees: ['octocat'],
       milestone: 1,
     });
+  });
+
+  test('uses the milestone picked in the form', async () => {
+    const { fetcher, calls } = fakeFetch(() => json(issue(1), 201));
+    const github = createGitHub(testConfig({ GITHUB_MILESTONE: '4' }).github, fetcher);
+    await github.createIssue({ title: 't', body: '', labels: [], milestone: 2 });
+    await github.createIssue({ title: 't', body: '', labels: [], milestone: null });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.body).toMatchObject({ milestone: 2 });
+    expect(calls[1]?.body).not.toHaveProperty('milestone');
+  });
+
+  test('caches open milestones for a minute', async () => {
+    let time = 0;
+    const { fetcher, calls } = fakeFetch(() => json([milestone(1)]));
+    const github = createGitHub(testConfig().github, fetcher, () => time);
+    expect(await github.openMilestones()).toEqual([milestone(1)]);
+    time = 30_000;
+    await github.openMilestones();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toContain('state=open');
+    time = 61_000;
+    await github.openMilestones();
+    expect(calls).toHaveLength(2);
+  });
+
+  test('pickMilestone follows the setting', () => {
+    const open = [milestone(2, { due_on: '2027-02-01T00:00:00Z' }), milestone(1)];
+    expect(pickMilestone(undefined, open)).toBeUndefined();
+    expect(pickMilestone('7', open)).toBe(7);
+    expect(pickMilestone('current', open)).toBe(2);
+    expect(pickMilestone('current', [])).toBeUndefined();
   });
 
   test('uses a fixed milestone number and skips an empty current milestone', async () => {
