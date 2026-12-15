@@ -37,8 +37,8 @@ const issueCommand: RESTPostAPIChatInputApplicationCommandsJSONBody = {
       options: [
         {
           type: ApplicationCommandOptionType.String,
-          name: 'type',
-          description: 'A label from the repository, like bug or enhancement',
+          name: 'milestone',
+          description: 'Milestone to add the issue to',
           autocomplete: true,
         },
         {

@@ -1,23 +1,27 @@
 import { describe, expect, test } from 'bun:test';
 import { milestone } from '../../test/helpers';
 import {
-  chosenMilestone,
+  findMilestone,
   formId,
-  milestoneChoices,
+  milestoneSuggestions,
+  milestoneValue,
   parseDeadline,
   readFormId,
+  typeChoices,
+  typeLabel,
   urgencyLabel,
 } from './form';
 
 describe('form', () => {
-  test('formId and readFormId keep the deadline, message and label', () => {
-    const id = formId({ due: '2027-01-15', messageId: '123', label: 'type: crash' });
-    expect(id).toBe('issue:2027-01-15:123:type: crash');
-    expect(readFormId(id)).toEqual({ due: '2027-01-15', messageId: '123', label: 'type: crash' });
+  test('formId and readFormId keep the deadline, message and milestone', () => {
+    const id = formId({ due: '2027-01-15', messageId: '123', milestone: 4 });
+    expect(id).toBe('issue:2027-01-15:123:4');
+    expect(readFormId(id)).toEqual({ due: '2027-01-15', messageId: '123', milestone: 4 });
+    expect(readFormId(formId({ milestone: null })).milestone).toBeNull();
     expect(readFormId(formId({}))).toEqual({
       due: undefined,
       messageId: undefined,
-      label: undefined,
+      milestone: undefined,
     });
   });
 
@@ -25,9 +29,10 @@ describe('form', () => {
     expect(readFormId('issue:bug')).toEqual({
       due: undefined,
       messageId: undefined,
-      label: undefined,
+      milestone: undefined,
     });
     expect(readFormId('issue:soon:../guilds:bug').messageId).toBeUndefined();
+    expect(readFormId('issue:::type: crash').milestone).toBeUndefined();
   });
 
   test('parseDeadline only takes real dates', () => {
@@ -37,33 +42,52 @@ describe('form', () => {
     expect(parseDeadline('next week')).toBeUndefined();
   });
 
-  test('milestoneChoices sorts by due date and marks the picked one', () => {
-    const open = [
-      milestone(3, { title: 'Later' }),
-      milestone(2, { title: 'Beta', due_on: '2027-02-01T00:00:00Z' }),
-    ];
-    expect(milestoneChoices(open, 3)).toEqual([
-      { label: 'No milestone', value: 'none' },
-      { label: 'Beta', value: '2', description: 'Due 2027-02-01' },
-      { label: 'Later', value: '3', default: true },
+  test('milestoneValue reads a number, none or nothing', () => {
+    expect(milestoneValue('none')).toBeNull();
+    expect(milestoneValue('4')).toBe(4);
+    expect(milestoneValue('')).toBeUndefined();
+    expect(milestoneValue('soon')).toBeUndefined();
+  });
+
+  const open = [
+    milestone(3, { title: 'Later' }),
+    milestone(2, { title: 'Beta', due_on: '2027-02-01T00:00:00Z' }),
+  ];
+
+  test('milestoneSuggestions sorts by due date and filters by what was typed', () => {
+    expect(milestoneSuggestions(open, '', false)).toEqual([
+      { name: 'Beta (due 2027-02-01)', value: '2' },
+      { name: 'Later', value: '3' },
     ]);
-    expect(milestoneChoices(open, 9)[0]).toEqual({
-      label: 'No milestone',
-      value: 'none',
-      default: true,
-    });
+    expect(milestoneSuggestions(open, 'lat', true)).toEqual([
+      { name: 'No milestone', value: 'none' },
+      { name: 'Later', value: '3' },
+    ]);
   });
 
-  test('milestoneChoices fits the Discord limit of 25 options', () => {
+  test('milestoneSuggestions fits the Discord limit of 25 choices', () => {
     const many = Array.from({ length: 30 }, (_, index) => milestone(index + 1));
-    expect(milestoneChoices(many)).toHaveLength(25);
+    expect(milestoneSuggestions(many, '', true)).toHaveLength(25);
   });
 
-  test('chosenMilestone reads the picked value', () => {
-    expect(chosenMilestone(undefined)).toBeUndefined();
-    expect(chosenMilestone('none')).toBeNull();
-    expect(chosenMilestone('4')).toBe(4);
-    expect(chosenMilestone('soon')).toBeNull();
+  test('findMilestone accepts a suggestion, a typed title or none', () => {
+    expect(findMilestone(open, '2')).toBe(2);
+    expect(findMilestone(open, 'later')).toBe(3);
+    expect(findMilestone(open, 'none')).toBeNull();
+    expect(findMilestone(open, '9')).toBeUndefined();
+    expect(findMilestone(open, 'Someday')).toBeUndefined();
+  });
+
+  test('typeLabel only takes the types on offer', () => {
+    expect(typeChoices.map((choice) => [choice.label, choice.value])).toEqual([
+      ['Bug', 'bug'],
+      ['Feature', 'enhancement'],
+      ['Question', 'question'],
+      ['Docs', 'documentation'],
+    ]);
+    expect(typeLabel('enhancement')).toBe('enhancement');
+    expect(typeLabel('wontfix')).toBeUndefined();
+    expect(typeLabel(undefined)).toBeUndefined();
   });
 
   test('urgencyLabel maps urgency to a label', () => {

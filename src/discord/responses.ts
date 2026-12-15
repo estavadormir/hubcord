@@ -1,4 +1,5 @@
 import {
+  type APIApplicationCommandOptionChoice,
   type APIInteractionResponse,
   type APILabelComponent,
   type APISelectMenuOption,
@@ -10,11 +11,13 @@ import {
 
 export type Choice = APISelectMenuOption;
 
+export type Suggestion = APIApplicationCommandOptionChoice<string>;
+
 export type ModalDraft = {
   customId: string;
   title?: string;
   body?: string;
-  milestones?: Choice[];
+  types?: Choice[];
   urgencies?: Choice[];
   files?: boolean;
 };
@@ -33,9 +36,9 @@ export const deferred = (ephemeral: boolean): APIInteractionResponse => ({
   data: ephemeral ? { flags: MessageFlags.Ephemeral } : {},
 });
 
-export const choices = (items: string[]): APIInteractionResponse => ({
+export const choices = (items: Suggestion[]): APIInteractionResponse => ({
   type: InteractionResponseType.ApplicationCommandAutocompleteResult,
-  data: { choices: items.map((item) => ({ name: item, value: item })) },
+  data: { choices: items },
 });
 
 const textField = (
@@ -81,7 +84,7 @@ export const issueModal = ({
   customId,
   title,
   body,
-  milestones = [],
+  types = [],
   urgencies = [],
   files = false,
 }: ModalDraft): APIInteractionResponse => ({
@@ -92,7 +95,7 @@ export const issueModal = ({
     components: [
       textField('Title', 'title', TextInputStyle.Short, 256, true, title),
       textField('Description', 'body', TextInputStyle.Paragraph, 4000, false, body),
-      ...(milestones.length ? [selectField('Milestone', 'milestone', milestones)] : []),
+      ...(types.length ? [selectField('Type', 'type', types)] : []),
       ...(urgencies.length ? [selectField('Urgency', 'urgency', urgencies)] : []),
       ...(files ? [filesField()] : []),
     ],

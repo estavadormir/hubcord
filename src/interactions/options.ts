@@ -17,7 +17,7 @@ type Option = {
 export type ParsedOptions = {
   subcommand?: string;
   values: Record<string, string | number | boolean>;
-  focused?: string;
+  focused?: { name: string; value: string };
 };
 
 const states: State[] = ['open', 'closed', 'all'];
@@ -33,7 +33,7 @@ export const parseOptions = (options: readonly Option[] = []): ParsedOptions => 
     values: Object.fromEntries(
       leaves.flatMap((option) => (option.value === undefined ? [] : [[option.name, option.value]]))
     ),
-    focused: focused ? String(focused.value ?? '') : undefined,
+    focused: focused ? { name: focused.name, value: String(focused.value ?? '') } : undefined,
   };
 };
 

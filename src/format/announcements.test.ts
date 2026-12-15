@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { issue, milestone, pullRequest, release } from '../../test/helpers';
 import {
   afterMerge,
+  commentReply,
   deletedAnnouncement,
   issueAnnouncement,
   issueUpdate,
@@ -122,6 +123,35 @@ describe('announcements', () => {
     expect(firstEmbed(message)?.url).toBeUndefined();
     expect(firstEmbed(message)?.description).toBeUndefined();
     expect(fieldValues(message)['Reported by']).toBe('Ana on Discord');
+  });
+});
+
+describe('commentReply', () => {
+  const comment = {
+    html_url: 'https://github.com/acme/widgets/issues/12#issuecomment-1',
+    body: `See ![shot](https://x.test/a.png) ${'more '.repeat(200)}`,
+    user: { login: 'ana' },
+    author_association: 'OWNER',
+  };
+
+  test('shows who commented, a short preview and a link to the comment', () => {
+    const message = commentReply(issue(12), comment);
+    expect(message.allowed_mentions).toEqual({ parse: [] });
+    expect(message.embeds?.[0]).toMatchObject({
+      author: { name: 'ana commented' },
+      title: '#12 Issue 12',
+      url: comment.html_url,
+    });
+    const description = message.embeds?.[0]?.description ?? '';
+    expect(description).toStartWith('See [shot](https://x.test/a.png) more');
+    expect(description).toEndWith('…');
+    expect(description.length).toBeLessThanOrEqual(501);
+  });
+
+  test('an empty comment from a deleted account still reads well', () => {
+    const message = commentReply(issue(12), { ...comment, body: null, user: null });
+    expect(message.embeds?.[0]?.author?.name).toBe('Someone commented');
+    expect(message.embeds?.[0]?.description).toBeUndefined();
   });
 });
 

@@ -1,10 +1,5 @@
 export type Env = Record<string, string | undefined>;
 
-export type LabelChannel = {
-  label: string;
-  channelId: string;
-};
-
 export type IssueAuthors = 'collaborators' | 'anyone';
 
 export type DiscordConfig = {
@@ -15,7 +10,7 @@ export type DiscordConfig = {
   writeRoleIds: string[];
   publicReplies: boolean;
   apiUrl: string;
-  labelChannels: LabelChannel[];
+  issueChannelId?: string;
   releaseChannelId?: string;
   mergeChannelId?: string;
   imageChannelId?: string;
@@ -93,13 +88,6 @@ const channelId = (env: Env, key: string) => {
   return value;
 };
 
-const labelChannels = (env: Env): LabelChannel[] =>
-  list(read(env, 'DISCORD_LABEL_CHANNELS')).map((entry) => {
-    const match = entry.match(/^(.+):(\d+)$/);
-    if (!match?.[1] || !match[2]) throw new Error(`Invalid DISCORD_LABEL_CHANNELS entry: ${entry}`);
-    return { label: match[1].trim(), channelId: match[2] };
-  });
-
 const issueAuthors = (env: Env): IssueAuthors => {
   const value = read(env, 'POST_ISSUES_FROM') ?? 'collaborators';
   if (value !== 'collaborators' && value !== 'anyone') {
@@ -119,7 +107,7 @@ const publicUrl = (env: Env) => {
 
 const postsToChannels = (config: Config) =>
   Boolean(
-    config.discord.labelChannels.length ||
+    config.discord.issueChannelId ||
       config.discord.releaseChannelId ||
       config.discord.mergeChannelId
   );
@@ -152,7 +140,7 @@ const buildConfig = (env: Env): Config => ({
     writeRoleIds: list(read(env, 'DISCORD_WRITE_ROLE_IDS')),
     publicReplies: read(env, 'PUBLIC_REPLIES') === 'true',
     apiUrl: read(env, 'DISCORD_API_URL') ?? 'https://discord.com/api/v10',
-    labelChannels: labelChannels(env),
+    issueChannelId: channelId(env, 'DISCORD_ISSUE_CHANNEL'),
     releaseChannelId: channelId(env, 'DISCORD_RELEASE_CHANNEL'),
     mergeChannelId: channelId(env, 'DISCORD_MERGE_CHANNEL'),
     imageChannelId: channelId(env, 'DISCORD_IMAGE_CHANNEL'),

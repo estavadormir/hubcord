@@ -1,16 +1,23 @@
-import type { Choice } from '../discord';
+import type { Choice, Suggestion } from '../discord';
 import { byDueDate, type Milestone } from '../github';
 
 export type IssueForm = {
   due?: string;
   messageId?: string;
-  label?: string;
+  milestone?: number | null;
 };
 
 export const issueFormPrefix = 'issue:';
 
-const noMilestone = 'none';
-const shownMilestones = 24;
+export const noMilestone = 'none';
+const maxSuggestions = 25;
+
+export const typeChoices: Choice[] = [
+  { label: 'Bug', value: 'bug', description: "Something isn't working" },
+  { label: 'Feature', value: 'enhancement', description: 'New feature or request' },
+  { label: 'Question', value: 'question', description: 'Further information is requested' },
+  { label: 'Docs', value: 'documentation', description: 'Improvements or additions to docs' },
+];
 
 const urgencyLabels: Record<string, string | undefined> = {
   urgent: 'priority: urgent',
@@ -25,8 +32,16 @@ export const urgencyChoices: Choice[] = [
   { label: 'Low', value: 'low', description: 'When there is time' },
 ];
 
-export const formId = ({ due = '', messageId = '', label = '' }: IssueForm) =>
-  `${issueFormPrefix}${due}:${messageId}:${label}`;
+const milestonePart = (milestone?: number | null) =>
+  milestone === null ? noMilestone : (milestone ?? '');
+
+export const formId = ({ due = '', messageId = '', milestone }: IssueForm) =>
+  `${issueFormPrefix}${due}:${messageId}:${milestonePart(milestone)}`;
+
+export const milestoneValue = (value: string) => {
+  if (value === noMilestone) return null;
+  return /^\d{1,10}$/.test(value) ? Number(value) : undefined;
+};
 
 export const parseDeadline = (value: string) => {
   const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -36,31 +51,44 @@ export const parseDeadline = (value: string) => {
 };
 
 export const readFormId = (customId: string): IssueForm => {
-  const [due = '', messageId = '', ...label] = customId.slice(issueFormPrefix.length).split(':');
+  const [due = '', messageId = '', milestone = ''] = customId
+    .slice(issueFormPrefix.length)
+    .split(':');
   return {
     due: parseDeadline(due),
     messageId: /^\d{1,20}$/.test(messageId) ? messageId : undefined,
-    label: label.join(':') || undefined,
+    milestone: milestoneValue(milestone),
   };
 };
 
-export const milestoneChoices = (open: Milestone[], selected?: number): Choice[] => {
-  const shown = [...open].sort(byDueDate).slice(0, shownMilestones);
-  const picked = shown.find((milestone) => milestone.number === selected)?.number;
-  return [
-    { label: 'No milestone', value: noMilestone, ...(picked ? {} : { default: true }) },
-    ...shown.map((milestone) => ({
-      label: milestone.title.slice(0, 100),
-      value: String(milestone.number),
-      ...(milestone.due_on ? { description: `Due ${milestone.due_on.slice(0, 10)}` } : {}),
-      ...(milestone.number === picked ? { default: true } : {}),
-    })),
-  ];
+const suggestion = (milestone: Milestone): Suggestion => ({
+  name: `${milestone.title.slice(0, 80)}${milestone.due_on ? ` (due ${milestone.due_on.slice(0, 10)})` : ''}`,
+  value: String(milestone.number),
+});
+
+export const milestoneSuggestions = (
+  open: Milestone[],
+  search: string,
+  offerNone: boolean
+): Suggestion[] => {
+  const none: Suggestion[] = offerNone ? [{ name: 'No milestone', value: noMilestone }] : [];
+  const matching = [...open]
+    .sort(byDueDate)
+    .filter((milestone) => milestone.title.toLowerCase().includes(search))
+    .map(suggestion);
+  return [...none, ...matching].slice(0, maxSuggestions);
 };
 
-export const chosenMilestone = (value?: string) => {
-  if (value === undefined) return undefined;
-  return /^\d+$/.test(value) ? Number(value) : null;
+export const findMilestone = (open: Milestone[], value: string) => {
+  const number = milestoneValue(value);
+  if (number === null) return null;
+  return open.find(
+    (milestone) =>
+      milestone.number === number || milestone.title.toLowerCase() === value.toLowerCase()
+  )?.number;
 };
+
+export const typeLabel = (value?: string) =>
+  typeChoices.find((choice) => choice.value === value)?.value;
 
 export const urgencyLabel = (value?: string) => (value ? urgencyLabels[value] : undefined);
