@@ -1,7 +1,8 @@
-import type { Issue, Milestone, PullRequest, Release } from '../github';
+import { type APIEmbed, MessageFlags } from 'discord-api-types/v10';
+import type { Issue, IssueUpdate, Milestone, PullRequest, Release, User } from '../github';
 import { issueLine, milestoneLine } from './messages';
 import { reporterOf, withoutReporter } from './reporter';
-import { embed, fieldLimit, fitLines, names, preview } from './shared';
+import { embed, escapeMarkdown, fieldLimit, fitLines, link, names, preview, text } from './shared';
 
 const issuePreview = 600;
 const releasePreview = 1500;
@@ -14,23 +15,59 @@ const reportedBy = (issue: Issue) => {
   return reporter ? `${reporter} on Discord` : `${issue.user?.login ?? 'Someone'} on GitHub`;
 };
 
-export const issueAnnouncement = (issue: Issue) =>
+export const newIssueHeader = 'New issue';
+
+const closedAs: Record<string, string> = {
+  completed: 'Closed as completed',
+  not_planned: 'Closed as not planned',
+  duplicate: 'Closed as duplicate',
+};
+
+const updateNames: Record<IssueUpdate, string> = {
+  closed: 'Closed',
+  reopened: 'Reopened',
+  deleted: 'Deleted',
+};
+
+const issueEmbed = (issue: Issue): APIEmbed => ({
+  author: { name: newIssueHeader },
+  title: `#${issue.number} ${issue.title}`.slice(0, 256),
+  url: issue.html_url,
+  description: optional(preview(withoutReporter(issue.body), issuePreview)),
+  fields: [
+    { name: 'Reported by', value: reportedBy(issue), inline: true },
+    { name: 'Labels', value: names(issue.labels.map((label) => label.name)), inline: true },
+    { name: 'Milestone', value: issue.milestone?.title ?? 'None', inline: true },
+    {
+      name: 'Assignees',
+      value: names(issue.assignees.map((assignee) => assignee.login)),
+      inline: true,
+    },
+  ],
+});
+
+export const issueAnnouncement = (issue: Issue) => embed(issueEmbed(issue));
+
+export const deletedAnnouncement = (issue: Issue) =>
   embed({
-    author: { name: 'New issue' },
-    title: `#${issue.number} ${issue.title}`.slice(0, 256),
-    url: issue.html_url,
-    description: optional(preview(withoutReporter(issue.body), issuePreview)),
-    fields: [
-      { name: 'Reported by', value: reportedBy(issue), inline: true },
-      { name: 'Labels', value: names(issue.labels.map((label) => label.name)), inline: true },
-      { name: 'Milestone', value: issue.milestone?.title ?? 'None', inline: true },
-      {
-        name: 'Assignees',
-        value: names(issue.assignees.map((assignee) => assignee.login)),
-        inline: true,
-      },
-    ],
+    ...issueEmbed(issue),
+    author: { name: 'Deleted issue' },
+    url: undefined,
+    description: undefined,
   });
+
+const updateName = (action: IssueUpdate, issue: Issue) =>
+  (action === 'closed' && closedAs[issue.state_reason ?? '']) || updateNames[action];
+
+export const issueUpdate = (action: IssueUpdate, issue: Issue, by?: User) => {
+  const name = `#${issue.number} ${issue.title}`;
+  const target = action === 'deleted' ? escapeMarkdown(name) : link(name, issue.html_url);
+  const who = escapeMarkdown(by?.login ?? 'someone');
+  return {
+    ...text(`**${updateName(action, issue)}** by ${who}: ${target}`),
+    flags: MessageFlags.SuppressEmbeds,
+  };
+};
 
 export const releaseAnnouncement = (release: Release) =>
   embed({

@@ -32,6 +32,7 @@ export type Issue = {
   labels: Label[];
   assignees: User[];
   milestone: Milestone | null;
+  state_reason?: string | null;
   pull_request?: unknown;
 };
 
@@ -63,10 +64,13 @@ export type Repository = {
   default_branch: string;
 };
 
+export type IssueUpdate = 'closed' | 'reopened' | 'deleted';
+
 export type IssuesEvent = {
   action: string;
   issue: Issue;
   label?: Label;
+  sender?: User;
   repository: Repository;
 };
 

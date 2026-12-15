@@ -217,6 +217,70 @@ describe('handleGitHubEvent', () => {
   });
 });
 
+describe('issue updates', () => {
+  const announced = {
+    id: '555',
+    author: { id: 'app-1' },
+    embeds: [{ author: { name: 'New issue' }, url: 'https://github.com/acme/widgets/issues/12' }],
+  };
+
+  const updates = (failPost = false) => {
+    const config = testConfig(channelsEnv);
+    const calls: string[] = [];
+    const tasks: Promise<void>[] = [];
+    const handle = handleGitHubEvent({
+      config,
+      github: createGitHub(config.github, github.fetcher),
+      discord: quietDiscord({
+        listMessages: async () => [announced],
+        postMessage: async (channelId, message) => {
+          calls.push(`post ${channelId} ${message.message_reference?.message_id}`);
+          if (failPost) throw new Error('Discord answered 500 for POST');
+        },
+        editMessage: async (channelId, messageId) => {
+          calls.push(`edit ${channelId} ${messageId}`);
+          throw new Error('Discord answered 404 for PATCH');
+        },
+      }),
+      images: quietImages(),
+      later: (task: Task) => {
+        tasks.push(task());
+      },
+    });
+    const run = async (payload: unknown) => {
+      const result = handle('issues', payload);
+      await Promise.all(tasks);
+      return { result, calls };
+    };
+    return run;
+  };
+
+  test('replies under the original post when an issue is closed', async () => {
+    const { result, calls } = await updates()(issuesEvent('closed', ['bug']));
+    expect(result).toBe('accepted');
+    expect(calls).toEqual(['post 100 555']);
+  });
+
+  test('keeps going when one post fails', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    const { calls } = await updates(true)(issuesEvent('deleted', ['bug', 'enhancement']));
+    expect(calls).toEqual(['edit 100 555', 'post 100 555', 'edit 200 555', 'post 200 555']);
+    expect(error).toHaveBeenCalledTimes(4);
+    expect(error).toHaveBeenCalledWith('Could not post in channel 100', expect.any(Error));
+    error.mockRestore();
+  });
+
+  test('skips updates to issues from people outside the repository', async () => {
+    const outsider = {
+      ...issuesEvent('closed', ['bug']),
+      issue: issue(12, { author_association: 'NONE' }),
+    };
+    const { result, calls } = await updates()(outsider);
+    expect(result).toBe('ignored');
+    expect(calls).toEqual([]);
+  });
+});
+
 describe('createDeliveryLog', () => {
   test('spots repeated deliveries and forgets the oldest', () => {
     const isRepeat = createDeliveryLog(2);

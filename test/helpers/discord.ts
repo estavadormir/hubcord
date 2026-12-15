@@ -7,6 +7,7 @@ export const quietDiscord = (overrides: Partial<DiscordApi> = {}): DiscordApi =>
   postFiles: async () => ({ id: 'posted-1', attachments: [] }),
   editMessage: async () => {},
   getMessage: async () => ({ id: 'message-1', attachments: [] }),
+  listMessages: async () => [],
   download: async () => new Blob(['file']),
   registerCommands: async () => {},
   ...overrides,
