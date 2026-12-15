@@ -6,6 +6,8 @@ export const fieldLimit = 1000;
 
 const escapeLinkText = (text: string) => text.replace(/[\\[\]]/g, '\\$&');
 
+export const escapeMarkdown = (value: string) => value.replace(/[\\*_~`|<>[\]]/g, '\\$&');
+
 export const link = (text: string, url: string) => `[${escapeLinkText(text)}](${url})`;
 
 export const names = (items: string[]) =>

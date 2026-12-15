@@ -75,6 +75,19 @@ describe('createDiscordApi', () => {
     expect(calls[1]?.body).toEqual({ content: 'done' });
   });
 
+  test('lists a page of channel messages, newest first', async () => {
+    const page = [{ id: 'm-2', author: { id: 'app-1' }, embeds: [] }];
+    const { fetcher, calls } = fakeFetch(() => json(page));
+    const api = createDiscordApi(config.discord, fetcher);
+    expect(await api.listMessages('555')).toEqual(page);
+    await api.listMessages('555', 'm-2');
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ['GET', 'https://discord.com/api/v10/channels/555/messages?limit=100'],
+      ['GET', 'https://discord.com/api/v10/channels/555/messages?limit=100&before=m-2'],
+    ]);
+    expect(calls[0]?.headers.get('authorization')).toBe('Bot bot-token');
+  });
+
   test('keeps the status when Discord refuses', async () => {
     const { fetcher } = fakeFetch(() => json({}, 404));
     const error = await createDiscordApi(config.discord, fetcher)

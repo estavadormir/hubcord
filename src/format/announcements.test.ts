@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { issue, milestone, pullRequest, release } from '../../test/helpers';
 import {
   afterMerge,
+  deletedAnnouncement,
   issueAnnouncement,
+  issueUpdate,
   mergeAnnouncement,
   releaseAnnouncement,
 } from './announcements';
@@ -108,5 +110,57 @@ describe('announcements', () => {
     expect(firstEmbed(plain)?.description).toBeUndefined();
     const nobody = mergeAnnouncement(pullRequest(9, { merged_by: null, user: null }), []);
     expect(fieldValues(nobody)['Merged by']).toBe('Someone');
+  });
+
+  test('a deleted issue keeps its title and fields but loses its link and details', () => {
+    const message = deletedAnnouncement(issue(12, { body: withReporter('A secret', 'Ana') }));
+    expect(message.allowed_mentions).toEqual({ parse: [] });
+    expect(firstEmbed(message)).toMatchObject({
+      author: { name: 'Deleted issue' },
+      title: '#12 Issue 12',
+    });
+    expect(firstEmbed(message)?.url).toBeUndefined();
+    expect(firstEmbed(message)?.description).toBeUndefined();
+    expect(fieldValues(message)['Reported by']).toBe('Ana on Discord');
+  });
+});
+
+describe('issueUpdate', () => {
+  const ana = { login: 'ana' };
+
+  test.each([
+    ['completed', 'Closed as completed'],
+    ['not_planned', 'Closed as not planned'],
+    ['duplicate', 'Closed as duplicate'],
+    [null, 'Closed'],
+    ['something_new', 'Closed'],
+  ])('a close with reason %p reads %p', (reason, words) => {
+    const message = issueUpdate('closed', issue(12, { state_reason: reason }), ana);
+    expect(message.content).toBe(
+      `**${words}** by ana: [#12 Issue 12](https://github.com/acme/widgets/issues/12)`
+    );
+  });
+
+  test('a reopened issue links back and never pings or unfurls', () => {
+    const message = issueUpdate('reopened', issue(12, { state_reason: 'reopened' }), ana);
+    expect(message).toEqual({
+      content: '**Reopened** by ana: [#12 Issue 12](https://github.com/acme/widgets/issues/12)',
+      embeds: [],
+      allowed_mentions: { parse: [] },
+      flags: 4,
+    });
+  });
+
+  test('a deleted issue has no link and its title cannot format the message', () => {
+    const message = issueUpdate('deleted', issue(12, { title: '*Leak* of <@1> [here]' }), {
+      login: 'dependabot[bot]',
+    });
+    expect(message.content).toBe(
+      '**Deleted** by dependabot\\[bot\\]: #12 \\*Leak\\* of \\<@1\\> \\[here\\]'
+    );
+  });
+
+  test('an update without a sender names someone', () => {
+    expect(issueUpdate('reopened', issue(12)).content).toStartWith('**Reopened** by someone: ');
   });
 });

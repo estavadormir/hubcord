@@ -99,8 +99,21 @@ const savedFiles = (files: File[]) =>
     url: `${discord.url}/cdn/saved/${name}?ex=1`,
   }));
 
+const announcedId = '1500000000000000100';
+
+const announced = [
+  {
+    id: announcedId,
+    author: { id: 'app-1' },
+    embeds: [{ author: { name: 'New issue' }, url: 'https://github.com/acme/widgets/issues/12' }],
+  },
+];
+
 const discord = fakeServer((request, url, files) => {
   if (url.pathname.startsWith('/cdn/')) return new Response('png bytes');
+  if (request.method === 'GET' && url.pathname === '/channels/100/messages') {
+    return Response.json(announced);
+  }
   if (request.method === 'POST' && url.pathname === '/channels/900/messages') {
     return Response.json({ id: savedId, attachments: savedFiles(files) });
   }
@@ -379,5 +392,52 @@ describe('hubcord end to end', () => {
     const post = await nextPost(before);
     expect(post.path).toBe('/channels/300/messages');
     expect(post.body).toMatchObject({ embeds: [{ title: 'v2.0.0' }] });
+  });
+
+  test('replies under the announcement when an issue is closed', async () => {
+    const before = discord.requests.length;
+    await deliver('issues', {
+      action: 'closed',
+      issue: issue(12, { state: 'closed', state_reason: 'not_planned' }),
+      sender: { login: 'ana' },
+      repository,
+    });
+    const post = await nextPost(before);
+    expect(post.path).toBe('/channels/100/messages');
+    expect(post.body).toEqual({
+      content:
+        '**Closed as not planned** by ana: [#12 Issue 12](https://github.com/acme/widgets/issues/12)',
+      embeds: [],
+      allowed_mentions: { parse: [] },
+      flags: 4,
+      message_reference: { message_id: announcedId, fail_if_not_exists: false },
+    });
+    const search = discord.requests.slice(before).find((request) => request.method === 'GET');
+    expect(search?.path).toBe('/channels/100/messages?limit=100');
+    expect(search?.authorization).toBe('Bot bot-token');
+  });
+
+  test('strips the announcement of a deleted issue and replies under it', async () => {
+    const before = discord.requests.length;
+    await deliver('issues', {
+      action: 'deleted',
+      issue: issue(12, { body: 'Contains a secret' }),
+      sender: { login: 'ana' },
+      repository,
+    });
+    const post = await nextPost(before);
+    const edit = discord.requests
+      .slice(before)
+      .find((request) => request.method === 'PATCH' && request.path.startsWith('/channels/'));
+    expect(edit?.path).toBe(`/channels/100/messages/${announcedId}`);
+    expect(edit?.body).toMatchObject({
+      embeds: [{ author: { name: 'Deleted issue' }, title: '#12 Issue 12' }],
+    });
+    expect(JSON.stringify(edit?.body)).not.toContain('secret');
+    expect(JSON.stringify(edit?.body)).not.toContain('"url"');
+    expect(post.body).toMatchObject({
+      content: '**Deleted** by ana: #12 Issue 12',
+      message_reference: { message_id: announcedId },
+    });
   });
 });

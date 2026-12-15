@@ -3,15 +3,9 @@ import type { Message } from '../discord';
 import { issueAnnouncement, mergeAnnouncement, releaseAnnouncement } from '../format';
 import type { IssuesEvent, PullRequestEvent, ReleaseEvent, Repository } from '../github';
 import type { Deps } from '../interactions';
-
-export type Post = {
-  channelId: string;
-  message: Message;
-};
-
-export type EventResult = 'accepted' | 'ignored';
-
-type Plan = () => Promise<Post[]>;
+import { channelFor, labelChannels } from './channels';
+import type { EventResult, Plan, Post } from './types';
+import { isIssueUpdate, planUpdate } from './updates';
 
 const creationWindowMs = 10_000;
 const deliveryMemory = 1000;
@@ -29,10 +23,6 @@ export const createDeliveryLog = (limit = deliveryMemory) => {
   };
 };
 
-const channelFor = (config: Config, label: string) =>
-  config.discord.labelChannels.find((entry) => entry.label.toLowerCase() === label.toLowerCase())
-    ?.channelId;
-
 const sameRepository = (config: Config, repository?: Repository) =>
   repository?.full_name.toLowerCase() ===
   `${config.github.owner}/${config.github.repo}`.toLowerCase();
@@ -41,14 +31,8 @@ const toPosts = (channels: string[], message: Message): Post[] =>
   channels.map((channelId) => ({ channelId, message }));
 
 export const issueChannels = (config: Config, event: IssuesEvent, now: number): string[] => {
+  if (event.action === 'opened') return labelChannels(config, event.issue.labels);
   const labels = event.issue.labels.map((label) => label.name);
-  if (event.action === 'opened') {
-    return [
-      ...new Set(
-        labels.map((label) => channelFor(config, label)).filter((id): id is string => Boolean(id))
-      ),
-    ];
-  }
   const added = event.label?.name;
   if (event.action !== 'labeled' || !added) return [];
   const channel = channelFor(config, added);
@@ -64,9 +48,10 @@ const trustedAuthor = (config: Config, event: IssuesEvent) =>
   config.discord.postIssuesFrom === 'anyone' ||
   collaborators.includes(event.issue.author_association);
 
-const planIssue = (config: Config, event: IssuesEvent, now: number): Plan | undefined => {
-  if (!trustedAuthor(config, event)) return undefined;
-  const channels = issueChannels(config, event, now);
+const planIssue = (deps: Deps, event: IssuesEvent, now: number): Plan | undefined => {
+  if (!trustedAuthor(deps.config, event)) return undefined;
+  if (isIssueUpdate(event.action)) return planUpdate(deps, event.action, event);
+  const channels = issueChannels(deps.config, event, now);
   return channels.length
     ? async () => toPosts(channels, issueAnnouncement(event.issue))
     : undefined;
@@ -95,7 +80,7 @@ const planMerge = (deps: Deps, event: PullRequestEvent): Plan | undefined => {
 const plan = (deps: Deps, event: string, payload: unknown, now: number) => {
   switch (event) {
     case 'issues':
-      return planIssue(deps.config, payload as IssuesEvent, now);
+      return planIssue(deps, payload as IssuesEvent, now);
     case 'release':
       return planRelease(deps.config, payload as ReleaseEvent);
     case 'pull_request':
@@ -104,6 +89,11 @@ const plan = (deps: Deps, event: string, payload: unknown, now: number) => {
       return undefined;
   }
 };
+
+const send = (deps: Deps, post: Post) =>
+  post.edit
+    ? deps.discord.editMessage(post.channelId, post.edit, post.message)
+    : deps.discord.postMessage(post.channelId, post.message);
 
 export const handleGitHubEvent =
   (deps: Deps, now: () => number = Date.now) =>
@@ -114,7 +104,9 @@ export const handleGitHubEvent =
     if (!work) return 'ignored';
     deps.later(async () => {
       for (const post of await work()) {
-        await deps.discord.postMessage(post.channelId, post.message);
+        await send(deps, post).catch((error) =>
+          console.error(`Could not post in channel ${post.channelId}`, error)
+        );
       }
     });
     return 'accepted';

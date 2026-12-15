@@ -2,6 +2,7 @@ import type {
   APIAllowedMentions,
   APIAttachment,
   APIEmbed,
+  RESTAPIMessageReference,
   RESTPutAPIApplicationGuildCommandsJSONBody,
 } from 'discord-api-types/v10';
 import type { DiscordConfig } from '../config';
@@ -11,6 +12,14 @@ export type Message = {
   content?: string;
   embeds?: APIEmbed[];
   allowed_mentions?: APIAllowedMentions;
+  message_reference?: RESTAPIMessageReference;
+  flags?: number;
+};
+
+export type ChannelMessage = {
+  id: string;
+  author: { id: string };
+  embeds: APIEmbed[];
 };
 
 export type Upload = {
@@ -29,6 +38,7 @@ export type DiscordApi = {
   postFiles: (channelId: string, message: Message, files: Upload[]) => Promise<PostedMessage>;
   editMessage: (channelId: string, messageId: string, message: Message) => Promise<void>;
   getMessage: (channelId: string, messageId: string) => Promise<PostedMessage>;
+  listMessages: (channelId: string, before?: string) => Promise<ChannelMessage[]>;
   download: (url: string) => Promise<Blob>;
   registerCommands: (commands: RESTPutAPIApplicationGuildCommandsJSONBody) => Promise<void>;
 };
@@ -36,6 +46,7 @@ export type DiscordApi = {
 type Body = { json?: unknown; form?: FormData };
 
 const maxRetryMs = 10_000;
+export const messagesPerPage = 100;
 const cdnHosts = ['cdn.discordapp.com', 'media.discordapp.net'];
 
 const waitFor = async (response: Response) => {
@@ -98,6 +109,11 @@ export const createDiscordApi = (
     },
     getMessage: (channelId, messageId) =>
       sendJson(`/channels/${channelId}/messages/${messageId}`, 'GET'),
+    listMessages: (channelId, before) =>
+      sendJson(
+        `/channels/${channelId}/messages?limit=${messagesPerPage}${before ? `&before=${before}` : ''}`,
+        'GET'
+      ),
     download: async (url) => {
       if (!cdn.has(new URL(url).host)) throw new Error('Not a Discord file link');
       const response = await fetcher(url);

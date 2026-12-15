@@ -36,8 +36,12 @@ Create issue on a message copies the message's files too.
 | ------------------------------- | ------------------------------ | ----------------------------------------------------------------- |
 | A new issue with a mapped label | The channel set for that label | Title, who reported it, labels, milestone, assignees, details.    |
 | A label added later             | The channel set for that label | The same, once per channel.                                       |
+| An issue closed or reopened     | The channel set for its labels | Who did it and why, as a reply to the issue's post.               |
+| An issue deleted                | The channel set for its labels | Who deleted it, as a reply; the issue's post loses its details.   |
 | A published release             | `DISCORD_RELEASE_CHANNEL`      | Name, tag, author and notes.                                      |
 | A pull request merged into main | `DISCORD_MERGE_CHANNEL`        | Description, who merged it, issues it closes, milestone progress. |
+
+To reply, the bot looks for its own post about the issue in the last 500 messages of the channel. If it cannot find one, or cannot read the channel's history, it posts a normal message instead.
 
 Channel posts never ping anyone. Issues are posted only when they come from the repository's owner, members or collaborators, unless you set `POST_ISSUES_FROM=anyone`. On a public repository, anyone can open an issue, and issue forms can add labels for them.
 
@@ -53,7 +57,7 @@ Channel posts never ping anyone. Issues are posted only when they come from the 
 
 To post in channels as well:
 
-1. Add the bot to your server with only the permissions it needs (view channels, send messages, embed links): `https://discord.com/oauth2/authorize?client_id=YOUR_APPLICATION_ID&scope=bot+applications.commands&permissions=19456`
+1. Add the bot to your server with only the permissions it needs (view channels, send messages, embed links, read message history, which lets updates reply under an issue's post): `https://discord.com/oauth2/authorize?client_id=YOUR_APPLICATION_ID&scope=bot+applications.commands&permissions=84992`
 2. Copy the channel IDs: turn on Developer Mode in Discord, then right-click a channel and choose Copy Channel ID.
 3. Create a long random secret, for example with `openssl rand -hex 32`.
 4. In your repository on GitHub, open Settings, Webhooks, Add webhook:
