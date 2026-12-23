@@ -4,15 +4,15 @@ Use GitHub from Discord. Open issues and check milestones, releases and your pro
 
 ## Commands
 
-| Command                                   | What it does                                                                                        |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `/issue new`                              | Opens a form and creates an issue. Pick a label as the type, like `bug`, and a deadline with `due`. |
-| `/issue list`                             | Lists open, closed or all issues, optionally by label.                                              |
-| `/issue view`                             | Shows one issue.                                                                                    |
-| `/milestones`                             | Shows milestones with progress and due dates.                                                       |
-| `/releases`                               | Shows the latest releases.                                                                          |
-| `/roadmap`                                | Shows open items on your GitHub project, grouped by status.                                         |
-| Right-click a message, Apps, Create issue | Turns a message into an issue.                                                                      |
+| Command                                   | What it does                                                                                    |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `/issue new`                              | Opens a form and creates an issue. Pick a milestone with `milestone` and a deadline with `due`. |
+| `/issue list`                             | Lists open, closed or all issues, optionally by label.                                          |
+| `/issue view`                             | Shows one issue.                                                                                |
+| `/milestones`                             | Shows milestones with progress and due dates.                                                   |
+| `/releases`                               | Shows the latest releases.                                                                      |
+| `/roadmap`                                | Shows open items on your GitHub project, grouped by status.                                     |
+| Right-click a message, Apps, Create issue | Turns a message into an issue.                                                                  |
 
 Replies are only visible to the person who asked, unless you set `PUBLIC_REPLIES=true`.
 
@@ -21,9 +21,10 @@ Issues opened from Discord end with a line saying who reported them.
 ## The issue form
 
 - Title and description.
-- Milestone: pick one of the open milestones, or none. `GITHUB_MILESTONE` sets which one is picked at first.
+- Type: Bug, Feature, Question or Docs. It adds the label `bug`, `enhancement`, `question` or `documentation`.
 - Urgency: Urgent, High, Normal or Low. It adds the label `priority: urgent`, `priority: high` or `priority: low`. Normal adds no label.
 - Files: up to 10 screenshots or recordings of 10 MB each, when `DISCORD_IMAGE_CHANNEL` is set.
+- Milestone: `/issue new milestone:` suggests the open milestones as you type. Without it, `GITHUB_MILESTONE` decides. Discord allows only 5 fields in a form, so the milestone is picked in the command.
 - Deadline: `/issue new due:2027-01-15` adds `Deadline: 2027-01-15` to the issue. GitHub issues have no due date of their own.
 
 Discord deletes form uploads after a while, and its file links expire. So hubcord posts the files in `DISCORD_IMAGE_CHANNEL` and links them in the issue as `https://your-domain/images/...`. These links always open a fresh copy from Discord, and images show inside the issue. Anyone with a link can open that file, and the links work while hubcord runs and the post in Discord exists.
@@ -32,18 +33,18 @@ Create issue on a message copies the message's files too.
 
 ## Channel posts
 
-| GitHub event                    | Posted in                      | What it shows                                                     |
-| ------------------------------- | ------------------------------ | ----------------------------------------------------------------- |
-| A new issue with a mapped label | The channel set for that label | Title, who reported it, labels, milestone, assignees, details.    |
-| A label added later             | The channel set for that label | The same, once per channel.                                       |
-| An issue closed or reopened     | The channel set for its labels | Who did it and why, as a reply to the issue's post.               |
-| An issue deleted                | The channel set for its labels | Who deleted it, as a reply; the issue's post loses its details.   |
-| A published release             | `DISCORD_RELEASE_CHANNEL`      | Name, tag, author and notes.                                      |
-| A pull request merged into main | `DISCORD_MERGE_CHANNEL`        | Description, who merged it, issues it closes, milestone progress. |
+| GitHub event                    | Posted in                 | What it shows                                                     |
+| ------------------------------- | ------------------------- | ----------------------------------------------------------------- |
+| A new issue                     | `DISCORD_ISSUE_CHANNEL`   | Title, who reported it, labels, milestone, assignees, details.    |
+| An issue closed or reopened     | `DISCORD_ISSUE_CHANNEL`   | Who did it and why, as a reply to the issue's post.               |
+| An issue deleted                | `DISCORD_ISSUE_CHANNEL`   | Who deleted it, as a reply; the issue's post loses its details.   |
+| A comment on an issue           | `DISCORD_ISSUE_CHANNEL`   | Who commented and the start of the comment, as a reply.           |
+| A published release             | `DISCORD_RELEASE_CHANNEL` | Name, tag, author and notes.                                      |
+| A pull request merged into main | `DISCORD_MERGE_CHANNEL`   | Description, who merged it, issues it closes, milestone progress. |
 
-To reply, the bot looks for its own post about the issue in the last 500 messages of the channel. If it cannot find one, or cannot read the channel's history, it posts a normal message instead.
+To reply, the bot looks for its own post about the issue in the last 500 messages of the channel, and remembers it until it restarts. If it cannot find one, or cannot read the channel's history, it posts a normal message instead. Comments on pull requests, comments from bots, and edited or deleted comments are not posted.
 
-Channel posts never ping anyone. Issues are posted only when they come from the repository's owner, members or collaborators, unless you set `POST_ISSUES_FROM=anyone`. On a public repository, anyone can open an issue, and issue forms can add labels for them.
+Channel posts never ping anyone. Issues and comments are posted only when they come from the repository's owner, members or collaborators, unless you set `POST_ISSUES_FROM=anyone`. On a public repository, anyone can open an issue, and issue forms can add labels for them.
 
 ## Setup
 
@@ -52,6 +53,7 @@ Channel posts never ping anyone. Issues are posted only when they come from the 
 3. Create a GitHub token for your repository:
    - A fine-grained token for that repository only, with Issues read and write, Contents read and Pull requests read.
    - For `/roadmap` with a project on a personal account, use a classic token with the `repo` and `project` scopes. GitHub does not let fine-grained tokens read personal projects.
+   - To add every new issue to a project without that, turn on the project's built-in Auto-add to project workflow, with the filter `is:issue`.
 4. Deploy hubcord with the variables below. It registers the slash commands when it starts.
 5. In the Discord Developer Portal, set the Interactions Endpoint URL to `https://your-domain/interactions`.
 
@@ -64,7 +66,7 @@ To post in channels as well:
    - Payload URL: `https://your-domain/github`
    - Content type: `application/json`
    - Secret: the secret from step 3
-   - Events: choose "Let me select individual events", then only Issues, Pull requests and Releases
+   - Events: choose "Let me select individual events", then only Issues, Issue comments, Pull requests and Releases
 5. Set `GITHUB_WEBHOOK_SECRET` and the channel variables below, then redeploy.
 
 To save files from the issue form:
@@ -90,7 +92,7 @@ To save files from the issue form:
 | `GITHUB_MILESTONE`        | no       | `current` or `4`              | Milestone for new issues. `current` picks the open one due soonest. |
 | `GITHUB_PROJECT`          | no       | `octocat/6`                   | Project for `/roadmap` and new issues, as owner and number.         |
 | `GITHUB_WEBHOOK_SECRET`   | no       |                               | Checks that webhook deliveries come from GitHub.                    |
-| `DISCORD_LABEL_CHANNELS`  | no       | `bug:111,enhancement:222`     | Post new issues with these labels in these channels.                |
+| `DISCORD_ISSUE_CHANNEL`   | no       | `111`                         | Post new issues, their updates and comments here.                   |
 | `DISCORD_RELEASE_CHANNEL` | no       | `333`                         | Post published releases here.                                       |
 | `DISCORD_MERGE_CHANNEL`   | no       | `333`                         | Post pull requests merged into the default branch here.             |
 | `DISCORD_IMAGE_CHANNEL`   | no       | `444`                         | Save files from the issue form here.                                |

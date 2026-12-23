@@ -17,10 +17,14 @@ describe('options', () => {
         {
           name: 'new',
           type: 1,
-          options: [{ name: 'type', type: 3, value: 'bu', focused: true }],
+          options: [{ name: 'milestone', type: 3, value: 'be', focused: true }],
         },
       ])
-    ).toEqual({ subcommand: 'new', values: { type: 'bu' }, focused: 'bu' });
+    ).toEqual({
+      subcommand: 'new',
+      values: { milestone: 'be' },
+      focused: { name: 'milestone', value: 'be' },
+    });
     expect(parseOptions([{ name: 'new', type: 1 }]).values).toEqual({});
     expect(parseOptions().values).toEqual({});
   });

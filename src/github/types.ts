@@ -6,6 +6,7 @@ export type Label = {
 
 export type User = {
   login: string;
+  type?: string;
 };
 
 export type Milestone = {
@@ -71,6 +72,20 @@ export type IssuesEvent = {
   issue: Issue;
   label?: Label;
   sender?: User;
+  repository: Repository;
+};
+
+export type Comment = {
+  html_url: string;
+  body: string | null;
+  user: User | null;
+  author_association: string;
+};
+
+export type IssueCommentEvent = {
+  action: string;
+  issue: Issue;
+  comment: Comment;
   repository: Repository;
 };
 

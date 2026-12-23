@@ -18,10 +18,10 @@ describe('responses', () => {
     expect(deferred(false)).toEqual({ type: 5, data: {} });
   });
 
-  test('choices map names to values', () => {
-    expect(choices(['bug'])).toEqual({
+  test('choices answer an autocomplete with names and values', () => {
+    expect(choices([{ name: 'Beta (due 2027-01-15)', value: '4' }])).toEqual({
       type: 8,
-      data: { choices: [{ name: 'bug', value: 'bug' }] },
+      data: { choices: [{ name: 'Beta (due 2027-01-15)', value: '4' }] },
     });
   });
 
@@ -39,10 +39,10 @@ describe('responses', () => {
     });
   });
 
-  test('issueModal adds milestone, urgency and file fields', () => {
+  test('issueModal adds type, urgency and file fields', () => {
     const modal = issueModal({
       customId: 'issue:::',
-      milestones: [{ label: 'No milestone', value: 'none' }],
+      types: [{ label: 'Bug', value: 'bug' }],
       urgencies: [{ label: 'Normal', value: 'normal', default: true }],
       files: true,
     });
@@ -53,8 +53,8 @@ describe('responses', () => {
           { label: 'Description' },
           {
             type: 18,
-            label: 'Milestone',
-            component: { type: 3, custom_id: 'milestone', options: [{ value: 'none' }] },
+            label: 'Type',
+            component: { type: 3, custom_id: 'type', options: [{ value: 'bug' }] },
           },
           {
             type: 18,

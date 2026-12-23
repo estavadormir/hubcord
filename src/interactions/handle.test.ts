@@ -116,7 +116,7 @@ describe('handleInteraction', () => {
     const suggestions = await run(
       autocomplete(
         'issue',
-        [subcommand('new', [{ name: 'type', type: 3, value: '', focused: true }])],
+        [subcommand('new', [{ name: 'milestone', type: 3, value: '', focused: true }])],
         {
           guild_id: 'other',
         }
@@ -125,24 +125,48 @@ describe('handleInteraction', () => {
     expect(suggestions.response).toEqual({ type: 8, data: { choices: [] } });
   });
 
-  test('opens the issue form with a known label', async () => {
+  const newWith = (milestone: string) =>
+    chatInput('issue', [subcommand('new', [{ name: 'milestone', type: 3, value: milestone }])]);
+
+  test('opens the issue form with a milestone picked or typed', async () => {
     const { run } = setup();
-    const { response } = await run(
-      chatInput('issue', [subcommand('new', [{ name: 'type', type: 3, value: 'bug' }])])
-    );
-    expect(response).toMatchObject({ type: 9, data: { custom_id: 'issue:::bug' } });
+    for (const [value, id] of [
+      ['1', 'issue:::1'],
+      ['V1', 'issue:::1'],
+      ['none', 'issue:::none'],
+    ]) {
+      expect((await run(newWith(value as string))).response).toMatchObject({
+        type: 9,
+        data: { custom_id: id },
+      });
+    }
   });
 
-  test('opens the issue form without a label', async () => {
-    const { run } = setup();
+  test('opens the issue form without a milestone and without asking GitHub', async () => {
+    const failing = fakeFetch(() => json({}, 500));
+    const { run } = setup({}, {}, failing.fetcher);
     expect((await run(chatInput('issue', [subcommand('new')]))).response).toMatchObject({
       type: 9,
       data: { custom_id: 'issue:::' },
     });
+    expect(failing.calls).toHaveLength(0);
   });
 
-  test('the form offers milestones, urgency and files', async () => {
-    const { run } = setup({ ...imagesEnv, GITHUB_MILESTONE: '1' });
+  test('refuses a milestone that is not open', async () => {
+    const failing = fakeFetch(() => json({}, 500));
+    const missing = 'There is no open milestone called';
+    expect((await setup().run(newWith('Someday'))).response).toMatchObject({
+      type: 4,
+      data: { content: `${missing} Someday.` },
+    });
+    expect((await setup({}, {}, failing.fetcher).run(newWith('1'))).response).toMatchObject({
+      type: 4,
+      data: { content: `${missing} 1.` },
+    });
+  });
+
+  test('the form offers type, urgency and files', async () => {
+    const { run } = setup(imagesEnv);
     const { response } = await run(chatInput('issue', [subcommand('new')]));
     expect(response).toMatchObject({
       type: 9,
@@ -151,13 +175,15 @@ describe('handleInteraction', () => {
           { label: 'Title' },
           { label: 'Description' },
           {
-            label: 'Milestone',
+            label: 'Type',
             component: {
               type: 3,
-              custom_id: 'milestone',
+              custom_id: 'type',
               options: [
-                { label: 'No milestone', value: 'none' },
-                { label: 'v1', value: '1', default: true },
+                { label: 'Bug', value: 'bug' },
+                { label: 'Feature', value: 'enhancement' },
+                { label: 'Question', value: 'question' },
+                { label: 'Docs', value: 'documentation' },
               ],
             },
           },
@@ -165,17 +191,6 @@ describe('handleInteraction', () => {
           { label: 'Files', component: { type: 19, custom_id: 'files', required: false } },
         ],
       },
-    });
-    expect(JSON.stringify(response)).not.toContain('"value":"none","default":true');
-  });
-
-  test('leaves the milestone out when GitHub cannot list milestones', async () => {
-    const failing = fakeFetch(() => json({}, 500));
-    const { run } = setup({}, {}, failing.fetcher);
-    const { response } = await run(chatInput('issue', [subcommand('new')]));
-    expect(response).toMatchObject({
-      type: 9,
-      data: { components: [{ label: 'Title' }, { label: 'Description' }, { label: 'Urgency' }] },
     });
   });
 
@@ -193,17 +208,6 @@ describe('handleInteraction', () => {
         data: { content: 'Write the deadline as YYYY-MM-DD, like 2027-01-15.' },
       });
     }
-  });
-
-  test('refuses an unknown label', async () => {
-    const { run } = setup();
-    const { response } = await run(
-      chatInput('issue', [subcommand('new', [{ name: 'type', type: 3, value: 'nope' }])])
-    );
-    expect(response).toMatchObject({
-      type: 4,
-      data: { content: expect.stringContaining('no label called nope') },
-    });
   });
 
   test('checks the write role', async () => {
@@ -237,6 +241,31 @@ describe('handleInteraction', () => {
     });
   });
 
+  test('suggests open milestones while typing', async () => {
+    const typing = (value: string) =>
+      autocomplete('issue', [
+        subcommand('new', [{ name: 'milestone', type: 3, value, focused: true }]),
+      ]);
+    expect((await setup().run(typing('V'))).response).toEqual({
+      type: 8,
+      data: { choices: [{ name: 'v1', value: '1' }] },
+    });
+    expect((await setup({ GITHUB_MILESTONE: '1' }).run(typing(''))).response).toEqual({
+      type: 8,
+      data: {
+        choices: [
+          { name: 'No milestone', value: 'none' },
+          { name: 'v1', value: '1' },
+        ],
+      },
+    });
+    const failing = fakeFetch(() => json({}, 500));
+    expect((await setup({}, {}, failing.fetcher).run(typing(''))).response).toEqual({
+      type: 8,
+      data: { choices: [] },
+    });
+  });
+
   test('prefills the form from a message', async () => {
     const { run } = setup();
     const { response } = await run(messageCommand('App crashes on start\nSteps: open it'));
@@ -247,7 +276,7 @@ describe('handleInteraction', () => {
         components: [
           { component: { value: 'App crashes on start' } },
           { component: { value: 'App crashes on start\nSteps: open it' } },
-          { label: 'Milestone' },
+          { label: 'Type' },
           { label: 'Urgency' },
         ],
       },
@@ -279,7 +308,9 @@ describe('handleInteraction', () => {
 
   test('creates the issue from the form', async () => {
     const { run } = setup();
-    const { response, edit } = await run(modalSubmit('issue:::bug', ' Crash ', ' Steps '));
+    const { response, edit } = await run(
+      modalSubmit('issue:::', ' Crash ', ' Steps ', {}, [picked('type', ['bug'])])
+    );
     expect(response).toEqual({ type: 5, data: { flags: 64 } });
     expect(edit?.content).toBe('Opened [#42 Issue 42](https://github.com/acme/widgets/issues/42)');
     expect(github.calls.at(-1)?.body).toEqual({
@@ -312,15 +343,11 @@ describe('handleInteraction', () => {
     });
     const { edit } = await run(
       modalSubmit(
-        `issue:2027-01-15:${sourceId}:bug`,
+        `issue:2027-01-15:${sourceId}:1`,
         'Crash',
         'Steps',
         {},
-        [
-          picked('milestone', ['1']),
-          picked('urgency', ['high']),
-          picked('files', ['u-1', 'u-2'], 19),
-        ],
+        [picked('type', ['bug']), picked('urgency', ['high']), picked('files', ['u-1', 'u-2'], 19)],
         {
           attachments: {
             'u-1': attachment('u-1', { filename: 'screen.png' }),
@@ -363,11 +390,11 @@ describe('handleInteraction', () => {
     ]);
   });
 
-  test('a picked "No milestone" and normal urgency add nothing', async () => {
+  test('no milestone, normal urgency and an unknown type add nothing', async () => {
     const { run } = setup({ GITHUB_MILESTONE: '1' });
     await run(
-      modalSubmit('issue:::', 'Crash', '', {}, [
-        picked('milestone', ['none']),
+      modalSubmit('issue:::none', 'Crash', '', {}, [
+        picked('type', ['wontfix']),
         picked('urgency', ['normal']),
       ])
     );

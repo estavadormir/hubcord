@@ -11,10 +11,10 @@ describe('commandsFor', () => {
     expect(names()).toEqual(['issue', 'milestones', 'releases', createIssueFromMessage]);
   });
 
-  test('issue new takes a type and a deadline', () => {
+  test('issue new takes a milestone and a deadline', () => {
     const [issue] = commandsFor(testConfig()) as { options: Option[] }[];
     const create = issue?.options.find((option) => option.name === 'new');
-    expect(create?.options?.map((option) => option.name)).toEqual(['type', 'due']);
+    expect(create?.options?.map((option) => option.name)).toEqual(['milestone', 'due']);
   });
 
   test('adds the roadmap when a project is set', () => {
