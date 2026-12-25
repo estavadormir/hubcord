@@ -1,70 +1,56 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { start } from '../../src/server';
 import {
   attachment,
+  autocomplete,
   chatInput,
-  createKeys,
-  githubSignature,
   issue,
+  messageCommand,
   milestone,
   modalSubmit,
   picked,
   pullRequest,
   release,
   repository,
-  signedHeaders,
   subcommand,
-  type TestKeys,
 } from '../helpers';
+import { type Bot, botStartLimit, fakeServer, startBot, waitFor } from './helpers';
 
-type Recorded = {
-  method: string;
-  path: string;
-  body: unknown;
-  files: File[];
-  authorization: string | null;
+const card = (number: number, title: string, status: string, state = 'OPEN') => ({
+  status: { name: status },
+  content: { number, title, state, url: `https://github.com/acme/widgets/issues/${number}` },
+});
+
+const board = {
+  id: 'PVT_1',
+  title: 'Widgets board',
+  url: 'https://github.com/orgs/acme/projects/1',
+  field: { options: [{ name: 'Ready' }, { name: 'In progress' }, { name: 'Done' }] },
+  items: {
+    pageInfo: { hasNextPage: false, endCursor: null },
+    nodes: [
+      card(5, 'Dark mode', 'In progress'),
+      card(6, 'Login form', 'Ready'),
+      card(4, 'Old crash', 'Done', 'CLOSED'),
+    ],
+  },
 };
 
-type Route = (request: Request, url: URL, files: File[]) => Response;
-
-const fakeServer = (route: Route) => {
-  const requests: Recorded[] = [];
-  const server = Bun.serve({
-    port: 0,
-    fetch: async (request) => {
-      const url = new URL(request.url);
-      const isForm = request.headers.get('content-type')?.startsWith('multipart/form-data');
-      const form = isForm ? await request.formData() : undefined;
-      const files = [...(form?.values() ?? [])].filter(
-        (value) => typeof value !== 'string'
-      ) as unknown as File[];
-      const text = form ? '' : await request.text();
-      requests.push({
-        method: request.method,
-        path: `${url.pathname}${url.search}`,
-        body: text ? JSON.parse(text) : undefined,
-        files,
-        authorization: request.headers.get('authorization'),
-      });
-      return route(request, url, files);
-    },
-  });
-  return { server, requests, url: `http://localhost:${server.port}` };
+const closing = {
+  closingIssuesReferences: { nodes: [{ number: 3 }] },
+  commits: { nodes: [{ commit: { message: 'fix: crash\n\nCloses #4' } }] },
 };
 
-const waitFor = async <T>(read: () => T | undefined, timeout = 3000): Promise<T> => {
-  const started = Date.now();
-  while (Date.now() - started < timeout) {
-    const value = read();
-    if (value !== undefined) return value;
-    await Bun.sleep(10);
+const answerQuery = (query: string) => {
+  if (query.includes('closingIssuesReferences')) return { repository: { pullRequest: closing } };
+  if (query.includes('addProjectV2ItemById')) {
+    return { addProjectV2ItemById: { item: { id: 'PVTI_1' } } };
   }
-  throw new Error('Timed out waiting');
+  return { repositoryOwner: { projectV2: board } };
 };
 
-const github = fakeServer((request, url) => {
+const github = fakeServer(({ method, body }, url) => {
   if (url.pathname.endsWith('/labels')) return Response.json([{ name: 'bug' }]);
-  if (request.method === 'POST' && url.pathname.endsWith('/issues')) {
+  if (method === 'POST' && url.pathname.endsWith('/issues')) {
     return Response.json(issue(77), { status: 201 });
   }
   if (url.pathname.endsWith('/issues')) return Response.json([issue(1), issue(2)]);
@@ -73,16 +59,7 @@ const github = fakeServer((request, url) => {
   }
   if (url.pathname.endsWith('/releases')) return Response.json([release('v1.0.0')]);
   if (url.pathname.endsWith('/graphql')) {
-    return Response.json({
-      data: {
-        repository: {
-          pullRequest: {
-            closingIssuesReferences: { nodes: [{ number: 3 }] },
-            commits: { nodes: [{ commit: { message: 'fix: crash\n\nCloses #4' } }] },
-          },
-        },
-      },
-    });
+    return Response.json({ data: answerQuery((body as { query: string }).query) });
   }
   if (/\/issues\/\d+$/.test(url.pathname)) {
     return Response.json(issue(Number(url.pathname.split('/').pop())));
@@ -91,6 +68,7 @@ const github = fakeServer((request, url) => {
 });
 
 const savedId = '1500000000000000009';
+const sourceId = '1500000000000000001';
 
 const savedFiles = (files: File[]) =>
   files.map(({ name }) => ({
@@ -109,12 +87,19 @@ const announced = [
   },
 ];
 
-const discord = fakeServer((request, url, files) => {
+const discord = fakeServer(({ method, files }, url) => {
   if (url.pathname.startsWith('/cdn/')) return new Response('png bytes');
-  if (request.method === 'GET' && url.pathname === '/channels/100/messages') {
+  if (method === 'GET' && url.pathname === '/channels/100/messages') {
     return Response.json(announced);
   }
-  if (request.method === 'POST' && url.pathname === '/channels/900/messages') {
+  if (url.pathname === `/channels/channel-1/messages/${sourceId}`) {
+    const url = `${discord.url}/cdn/upload/photo.png?ex=1`;
+    return Response.json({
+      id: sourceId,
+      attachments: [attachment('a-1', { filename: 'photo.png', url })],
+    });
+  }
+  if (method === 'POST' && url.pathname === '/channels/900/messages') {
     return Response.json({ id: savedId, attachments: savedFiles(files) });
   }
   if (url.pathname === `/channels/900/messages/${savedId}`) return Response.json({ id: savedId });
@@ -122,16 +107,12 @@ const discord = fakeServer((request, url, files) => {
 });
 
 describe('hubcord end to end', () => {
-  let keys: TestKeys;
-  let app: Awaited<ReturnType<typeof start>>;
+  let bot: Bot;
   let base: string;
 
   beforeAll(async () => {
-    keys = await createKeys();
-    app = await start({
-      PORT: '0',
+    bot = await startBot({
       DISCORD_APPLICATION_ID: 'app-1',
-      DISCORD_PUBLIC_KEY: keys.publicKey,
       DISCORD_GUILD_ID: 'guild-1',
       DISCORD_BOT_TOKEN: 'bot-token',
       DISCORD_API_URL: discord.url,
@@ -140,6 +121,7 @@ describe('hubcord end to end', () => {
       GITHUB_API_URL: github.url,
       GITHUB_LABELS: 'from-discord',
       GITHUB_MILESTONE: 'current',
+      GITHUB_PROJECT: 'acme/1',
       GITHUB_WEBHOOK_SECRET: 'webhook-secret',
       DISCORD_ISSUE_CHANNEL: '100',
       DISCORD_RELEASE_CHANNEL: '300',
@@ -147,23 +129,23 @@ describe('hubcord end to end', () => {
       DISCORD_IMAGE_CHANNEL: '900',
       PUBLIC_URL: 'https://hubcord.test',
     });
-    base = `http://localhost:${app.server?.port}`;
-  });
+    base = bot.url;
+  }, botStartLimit);
 
   afterAll(async () => {
-    await app.stop();
+    await bot?.stop();
     github.server.stop(true);
     discord.server.stop(true);
   });
 
-  const send = async (payload: unknown) => {
-    const body = JSON.stringify(payload);
-    return fetch(`${base}/interactions`, {
-      method: 'POST',
-      body,
-      headers: await signedHeaders(keys, body),
-    });
-  };
+  const send = (payload: unknown) => bot.interact(payload);
+
+  const createdSince = (after: number) =>
+    github.requests
+      .slice(after)
+      .find((request) => request.method === 'POST' && request.path.endsWith('/issues'))?.body as
+      | { title: string; body: string; labels: string[]; assignees: string[]; milestone?: number }
+      | undefined;
 
   const nextEdit = (after: number) =>
     waitFor(() =>
@@ -172,14 +154,17 @@ describe('hubcord end to end', () => {
         .find((request) => request.method === 'PATCH' && request.path.startsWith('/webhooks/'))
     );
 
-  test('registers the slash commands when it starts', () => {
-    const registration = discord.requests.find((request) => request.method === 'PUT');
-    expect(registration?.path).toBe('/applications/app-1/guilds/guild-1/commands');
-    const commands = (registration?.body ?? []) as { name: string }[];
+  test('registers the slash commands when it starts', async () => {
+    const registration = await waitFor(() =>
+      discord.requests.find((request) => request.method === 'PUT')
+    );
+    expect(registration.path).toBe('/applications/app-1/guilds/guild-1/commands');
+    const commands = registration.body as { name: string }[];
     expect(commands.map((command) => command.name)).toEqual([
       'issue',
       'milestones',
       'releases',
+      'roadmap',
       'Create issue',
     ]);
   });
@@ -204,6 +189,7 @@ describe('hubcord end to end', () => {
 
   test('opens a GitHub issue from the form', async () => {
     const before = discord.requests.length;
+    const githubBefore = github.requests.length;
     const response = await send(
       modalSubmit('issue:::', 'Crash on launch', 'Steps to reproduce', {}, [
         picked('type', ['bug']),
@@ -217,12 +203,33 @@ describe('hubcord end to end', () => {
       content: 'Opened [#77 Issue 77](https://github.com/acme/widgets/issues/77)',
       allowed_mentions: { parse: [] },
     });
-    expect(github.requests.find((request) => request.method === 'POST')?.body).toEqual({
+    expect(createdSince(githubBefore)).toEqual({
       title: 'Crash on launch',
       body: 'Steps to reproduce\n\n---\nReported on Discord by tester',
       labels: ['from-discord', 'bug'],
       assignees: [],
       milestone: 1,
+    });
+    expect(github.requests.at(-1)?.body).toMatchObject({
+      query: expect.stringContaining('addProjectV2ItemById'),
+      variables: { project: 'PVT_1', content: 'I_77' },
+    });
+  });
+
+  test('suggests milestones while typing', async () => {
+    const response = await send(
+      autocomplete('issue', [
+        subcommand('new', [{ name: 'milestone', type: 3, value: 'V', focused: true }]),
+      ])
+    );
+    expect(await response.json()).toEqual({
+      type: 8,
+      data: {
+        choices: [
+          { name: 'No milestone', value: 'none' },
+          { name: 'v1 (due 2027-01-01)', value: '1' },
+        ],
+      },
     });
   });
 
@@ -281,19 +288,19 @@ describe('hubcord end to end', () => {
       .slice(before)
       .find((request) => request.method === 'POST' && request.path === '/channels/900/messages');
     expect(upload?.authorization).toBe('Bot bot-token');
+    const downloads = discord.requests.filter(({ path }) => path.startsWith('/cdn/upload/'));
+    expect(downloads.map(({ authorization }) => authorization)).toEqual([null]);
     const file = upload?.files[0] as File;
     expect(file.name).toMatch(/^[a-f0-9]{32}\.png$/);
     expect(await file.text()).toBe('png bytes');
 
-    const created = github.requests
-      .slice(githubBefore)
-      .find((request) => request.method === 'POST' && request.path.endsWith('/issues'));
-    expect(created?.body).toMatchObject({
+    const created = createdSince(githubBefore);
+    expect(created).toMatchObject({
       title: 'Broken button',
       labels: ['from-discord', 'enhancement', 'priority: urgent'],
       milestone: 1,
     });
-    expect((created?.body as { body: string } | undefined)?.body).toContain(
+    expect(created?.body).toContain(
       `Deadline: 2027-01-15\n\n**Files**\n![screen.png](https://hubcord.test/images/${savedId}/${file.name})`
     );
 
@@ -314,6 +321,32 @@ describe('hubcord end to end', () => {
     expect(unknown.status).toBe(404);
   });
 
+  test('turns a message into an issue with its files', async () => {
+    const content = 'Login fails\nSee the photo';
+    const message = { id: sourceId, content, attachments: [attachment('a-1')] };
+    const opened = await send(
+      messageCommand(content, {
+        data: {
+          id: 'cmd-2',
+          name: 'Create issue',
+          type: 3,
+          target_id: sourceId,
+          resolved: { messages: { [sourceId]: message } },
+        },
+      })
+    );
+    const form = (await opened.json()) as { data: { custom_id: string } };
+    expect(form.data.custom_id).toBe(`issue::${sourceId}:`);
+
+    const before = discord.requests.length;
+    const githubBefore = github.requests.length;
+    await send(modalSubmit(form.data.custom_id, 'Login fails', content));
+    await nextEdit(before);
+    const created = createdSince(githubBefore);
+    expect(created?.title).toBe('Login fails');
+    expect(created?.body).toContain(`![photo.png](https://hubcord.test/images/${savedId}/`);
+  });
+
   test('lists open issues', async () => {
     const before = discord.requests.length;
     await send(chatInput('issue', [subcommand('list')]));
@@ -331,18 +364,30 @@ describe('hubcord end to end', () => {
     expect((await nextEdit(next)).body).toMatchObject({ embeds: [{ title: 'Releases' }] });
   });
 
-  const deliver = async (event: string, payload: unknown, secret = 'webhook-secret') => {
-    const body = JSON.stringify(payload);
-    return fetch(`${base}/github`, {
-      method: 'POST',
-      body,
-      headers: {
-        'content-type': 'application/json',
-        'x-github-event': event,
-        'x-hub-signature-256': await githubSignature(secret, body),
-      },
+  test('shows the project board grouped by status', async () => {
+    const before = discord.requests.length;
+    await send(chatInput('roadmap'));
+    expect((await nextEdit(before)).body).toMatchObject({
+      embeds: [
+        {
+          title: 'Widgets board',
+          description: '2 open items',
+          fields: [
+            {
+              name: 'Ready (1)',
+              value: '[#6](https://github.com/acme/widgets/issues/6) Login form',
+            },
+            {
+              name: 'In progress (1)',
+              value: '[#5](https://github.com/acme/widgets/issues/5) Dark mode',
+            },
+          ],
+        },
+      ],
     });
-  };
+  });
+
+  const deliver = (event: string, payload: unknown) => bot.deliver(event, payload);
 
   const nextPost = (after: number) =>
     waitFor(() =>
@@ -352,7 +397,7 @@ describe('hubcord end to end', () => {
     );
 
   test('rejects webhook deliveries signed with another secret', async () => {
-    const response = await deliver('ping', { zen: 'hi' }, 'wrong');
+    const response = await bot.deliver('ping', { zen: 'hi' }, { secret: 'wrong' });
     expect(response.status).toBe(401);
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   });
@@ -426,6 +471,20 @@ describe('hubcord end to end', () => {
     const search = discord.requests.slice(before).find((request) => request.method === 'GET');
     expect(search?.path).toBe('/channels/100/messages?limit=100');
     expect(search?.authorization).toBe('Bot bot-token');
+  });
+
+  test('replies under the announcement when an issue is reopened', async () => {
+    const before = discord.requests.length;
+    await deliver('issues', {
+      action: 'reopened',
+      issue: issue(12),
+      sender: { login: 'ana' },
+      repository,
+    });
+    expect((await nextPost(before)).body).toMatchObject({
+      content: '**Reopened** by ana: [#12 Issue 12](https://github.com/acme/widgets/issues/12)',
+      message_reference: { message_id: announcedId },
+    });
   });
 
   test('strips the announcement of a deleted issue and replies under it', async () => {
