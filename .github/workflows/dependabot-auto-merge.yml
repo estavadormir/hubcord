@@ -3,22 +3,27 @@ name: Dependabot auto-merge
 on: pull_request
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: dependabot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   auto-merge:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
     steps:
-      - id: metadata
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
-      - if: >-
-          steps.metadata.outputs.update-type != 'version-update:semver-major' &&
-          (steps.metadata.outputs.package-ecosystem == 'github_actions' ||
-          steps.metadata.outputs.dependency-type == 'direct:development')
-        run: gh pr merge --auto --merge "$PR_URL"
+      - run: |
+          gh pr merge "$PR_URL" --auto --merge
+          until [ "$(gh pr view "$PR_URL" --json state --jq .state)" = MERGED ]; do sleep 10; done
+          gh workflow run ci.yml --ref main
         env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
