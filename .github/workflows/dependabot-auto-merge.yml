@@ -23,7 +23,9 @@ jobs:
           gh pr merge "$PR_URL" --auto --merge
           until [ "$(gh pr view "$PR_URL" --json state --jq .state)" = MERGED ]; do sleep 10; done
           gh workflow run ci.yml --ref main
+          gh api --method DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH" || echo "$BRANCH was already deleted"
         env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
