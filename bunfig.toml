@@ -5,3 +5,4 @@ exact = true
 coverageThreshold = { lines = 0.9, functions = 0.9 }
 coverageSkipTestFiles = true
 coveragePathIgnorePatterns = ["test/**"]
+coverageReporter = ["text", "lcov"]
