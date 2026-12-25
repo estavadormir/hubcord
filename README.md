@@ -1,5 +1,7 @@
 # hubcord
 
+[![Coverage](https://codecov.io/github/estavadormir/hubcord/branch/main/graph/badge.svg)](https://app.codecov.io/github/estavadormir/hubcord)
+
 Use GitHub from Discord. Open issues and check milestones, releases and your project board with slash commands, and get new issues, releases and merges posted to your channels.
 
 ## Commands
