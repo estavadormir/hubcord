@@ -43,7 +43,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32
         continue-on-error: true
         timeout-minutes: 3
         with:
